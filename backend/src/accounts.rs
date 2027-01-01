@@ -1450,6 +1450,16 @@ fn annotate_oauth_probe(mut result: ProbeResult) -> ProbeResult {
 /// DNS names like `10.0.0.5.nip.io` must not reach internal hosts). When
 /// resolution yields a mix, only public addresses are tried.
 async fn try_tcp_connect(host: &str, port: u16) -> bool {
+    // One budget per candidate, including DNS and all resolved addresses.
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        connect_public_host(host, port),
+    )
+    .await
+    .unwrap_or(false)
+}
+
+async fn connect_public_host(host: &str, port: u16) -> bool {
     let Ok(addrs) = tokio::net::lookup_host((host, port)).await else {
         return false;
     };

@@ -39,27 +39,19 @@ export async function loadAvatar(email: string): Promise<string | null> {
 
 /** Component seam: current avatar URL for an address (null while loading/miss). */
 export function useAvatar(email: string | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(() =>
-    email ? (avatarState(email) ?? null) : null,
-  );
+  const [loaded, setLoaded] = useState<{ email: string; url: string | null } | null>(null);
   useEffect(() => {
-    if (!email) {
-      setUrl(null);
-      return;
-    }
-    // Reset before loading: a sender without an avatar must never inherit
-    // the previous sender's photo, and a cached miss applies immediately.
-    setUrl(avatarState(email) ?? null);
+    if (!email || avatarState(email) !== undefined) return;
     let live = true;
-    void loadAvatar(email).then((u) => {
-      // Apply unconditionally — u is null on a miss, which must clear.
-      if (live) setUrl(u);
+    void loadAvatar(email).then((url) => {
+      if (live) setLoaded({ email, url });
     });
     return () => {
       live = false;
     };
   }, [email]);
-  return url;
+  if (!email) return null;
+  return loaded?.email === email ? loaded.url : (avatarState(email) ?? null);
 }
 
 /** Test-only: clear the session cache. */

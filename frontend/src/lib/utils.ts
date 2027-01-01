@@ -2,6 +2,7 @@
  * Shared helpers for the Lyra web client.
  */
 
+import type { SupportedLocale } from '@/types';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -9,26 +10,30 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-/** Time for today, short date otherwise. */
-export function formatMailDate(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const isToday =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
+const dateStyles = {
+  time: { timeStyle: 'short' },
+  day: { month: 'short', day: 'numeric' },
+  compact: { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+  full: { dateStyle: 'medium', timeStyle: 'short' },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
 
-  if (isToday) {
-    return date.toLocaleTimeString(undefined, {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+// Lists can render hundreds of rows. Reuse the formatter for each locale and style.
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+export function formatMailDate(
+  value: Date | string,
+  locale: SupportedLocale,
+  style: keyof typeof dateStyles,
+): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const key = locale + style;
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', dateStyles[style]);
+    dateFormatters.set(key, formatter);
   }
-
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-  });
+  return formatter.format(date);
 }
 
 const CJK_CHAR = /[\u3400-\u9FFF\uF900-\uFAFF]/g;

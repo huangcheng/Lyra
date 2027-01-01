@@ -5,9 +5,7 @@
 //! Split from `http.rs` so handlers stay thin and the SQL seam has one home.
 
 use chrono::{DateTime, Utc};
-use sea_orm::sea_query::{
-    Alias, Condition, Expr, ExprTrait, JoinType, Order, Query as Sq, SelectStatement,
-};
+use sea_orm::sea_query::{Alias, Expr, ExprTrait, JoinType, Order, Query as Sq, SelectStatement};
 use sea_orm::{ConnectionTrait, IdenStatic, QueryResult, Value};
 use serde::Serialize;
 use uuid::Uuid;
@@ -202,8 +200,6 @@ const MESSAGE_LIST_COLS: &[message::Column] = &[
     message::Column::CcAddresses,
     message::Column::Date,
     message::Column::Snippet,
-    message::Column::BodyText,
-    message::Column::BodyHtml,
     message::Column::IsRead,
     message::Column::IsStarred,
     message::Column::IsDraft,
@@ -307,8 +303,10 @@ pub(super) fn message_response_from_query_row(
         snippet: row
             .try_get::<Option<String>>("", "snippet")?
             .map(|s| crate::imap::decode_mime_header(&s)),
-        body_text: row.try_get("", "body_text")?,
-        body_html: row.try_get("", "body_html")?,
+        // Bodies belong to the detail endpoint, after privacy processing.
+        // A list refresh must never overwrite a rewritten or decrypted body.
+        body_text: None,
+        body_html: None,
         is_read: row.try_get("", "is_read")?,
         is_starred: row.try_get("", "is_starred")?,
         is_draft: {
@@ -321,6 +319,7 @@ pub(super) fn message_response_from_query_row(
         has_attachments: row.try_get("", "has_attachments")?,
         labels: row_json_text(row, "labels")?,
         remote_content_blocked: false,
+        remote_image_policy: None,
         opengpg: None,
         attachments: None,
         dkim: None,
@@ -430,6 +429,8 @@ pub struct MessageResponse {
     pub labels: Option<String>,
     /// True when remote images were replaced with placeholders in this response.
     pub remote_content_blocked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_image_policy: Option<crate::privacy::RemoteImagePolicy>,
     /// OpenGPG decrypt/verify status when the message looks encrypted or signed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opengpg: Option<crate::opengpg::OpengpgMessageStatus>,
@@ -549,11 +550,6 @@ pub(crate) async fn count_starred_messages(
 }
 
 /// LIKE fallback branch (used only when the FTS index is unavailable).
-///
-/// The keyword spelling follows the legacy rewrite exactly (SQLite `LIKE`,
-/// already case-insensitive for ASCII; Postgres `ILIKE`), so the templates are
-/// static strings chosen by dialect; the pattern binds through the trailing
-/// placeholder.
 pub(super) async fn search_like_fallback(
     db: &DbPool,
     q: &str,
@@ -562,18 +558,8 @@ pub(super) async fn search_like_fallback(
     folder_id: Option<&str>,
     limit: i64,
 ) -> Result<Vec<MessageResponse>, SyncError> {
-    let use_ilike = matches!(db, DbPool::Postgres(_));
-    let columns = ["m.subject", "m.snippet", "m.body_text", "m.from_address"];
-
     let folder_value = opt_id_value(db, folder_id)?;
-    let pattern = format!("%{q}%");
-
-    let mut any = Condition::any();
-    for col in columns {
-        let op = if use_ilike { "ILIKE" } else { "LIKE" };
-        any =
-            any.add(Expr::cust(format!("COALESCE({col}, '') {op}")).eq(Expr::val(pattern.clone())));
-    }
+    let any = crate::search::message_contains(db.backend(), q);
 
     run_message_list(db, |sel| {
         add_message_account_join(sel);
@@ -833,6 +819,7 @@ pub(crate) fn message_response_from_row(row: &MessageRow) -> MessageResponse {
         has_attachments: row.has_attachments,
         labels: row.labels.clone(),
         remote_content_blocked: false,
+        remote_image_policy: None,
         opengpg: None,
         attachments: None,
         dkim: dkim_response_from_row(row),
@@ -1060,6 +1047,20 @@ mod postgres_live {
             assert_eq!(row.subject.as_deref(), Some("Query me on postgres"));
             assert_eq!(row.folder_name, "INBOX");
             assert_eq!(row.protocol, "imap");
+
+            for (query, count) in [("Q@EXAMPLE", 1), ("Q%EXAMPLE", 0), ("Q_EXAMPLE", 0)] {
+                let results = super::search_like_fallback(
+                    &db,
+                    query,
+                    super::id_value(&db, &user_id).unwrap(),
+                    Some(super::id_value(&db, &account_id).unwrap()),
+                    Some(&folder_id),
+                    10,
+                )
+                .await
+                .unwrap();
+                assert_eq!(results.len(), count);
+            }
 
             // Ownership: another user's id sees nothing.
             let other = "00000000-0000-7000-8000-000000000000";

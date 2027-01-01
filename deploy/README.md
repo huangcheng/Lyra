@@ -13,7 +13,7 @@ printf 'LYRA_MASTER_KEY=%s\n' "$(openssl rand -base64 32)" >> .env
 | Variable | Required | Purpose |
 |----------|----------|---------|
 | `LYRA_MASTER_KEY` | **yes** (32+ bytes) | Master key for the per-user DEK hierarchy; all stored mail-account passwords and TOTP secrets are encrypted under it. Loss = unrecoverable credentials (re-add accounts). |
-| `SYNC_POLL_SECS` | no (default 300) | Seconds between per-account poll syncs. IMAP IDLE / JMAP EventSource push still delivers instantly when the provider supports it; lower this when server-side rules file mail outside INBOX (IDLE watches INBOX only). |
+| `SYNC_POLL_SECS` | no (default 60) | Fallback poll interval in seconds for active accounts. IMAP IDLE watches INBOX and JMAP EventSource can trigger earlier syncs. Increase this interval if a provider limits requests. |
 | `LYRA_CAPTCHA_PROVIDER` | no | `none` (default), `turnstile`, `hcaptcha`, `recaptcha`, or `recaptcha-v3`. Optional login/bootstrap captcha. |
 | `LYRA_CAPTCHA_SITE_KEY` / `LYRA_CAPTCHA_SECRET` | when a provider is set | Site key + secret for the chosen provider. The host must reach the provider's verify API (skip for LAN-only/offline). |
 
@@ -29,6 +29,12 @@ curl -s http://127.0.0.1:3000/health
 ```
 
 Data persists in the `lyra-data` volume (`/data` in the container → SQLite by default).
+
+### Delayed incoming mail
+
+Open **Sync details** beside the refresh button and check the account's last successful sync. For a failed sync, look under **Settings → Accounts → View error log**. Repeated failures increase the retry delay to a maximum of one hour.
+
+If a page reload reveals mail that was already synced, check that the reverse proxy passes `/api/v1/sync/events` through without buffering. The stream sends keepalive comments even when the inbox is idle. If only mail filed outside INBOX is delayed, check the fallback poll interval. IMAP IDLE watches INBOX only. Each poll starts a job when the account is eligible, so the interval does not guarantee a delivery deadline.
 
 ### SQLite vs PostgreSQL
 
@@ -169,3 +175,7 @@ sudo ./scripts/install.sh
 See the unit `lyra.service` and `/etc/lyra.env`.
 
 macOS/Windows: use Docker Compose.
+
+## Outbound connectivity
+
+Remote media, BIMI evidence and ICS subscriptions connect directly to validated public addresses. These requests bypass system HTTP proxy settings so the host cannot be resolved again by an intermediary. Deployments that require an egress proxy should expect these features to be unavailable when direct connections are blocked.

@@ -32,7 +32,7 @@ impl ReceivePlugin for JmapReceivePlugin {
 
     async fn sync_account(&self, ctx: &SyncCtx) -> Result<SyncOutcome, SyncError> {
         let db = super::storage().map_err(SyncError::Protocol)?;
-        crate::sync::jmap_sync_account(&db, &ctx.user_id, &ctx.account_id).await
+        crate::sync::jmap_sync_account(&db, ctx).await
     }
 
     fn capabilities(&self) -> crate::protocol::ReceiveCaps {

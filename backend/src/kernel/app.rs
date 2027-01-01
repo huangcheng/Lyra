@@ -133,6 +133,7 @@ mod tests {
             .sync_account(&SyncCtx {
                 account_id: "acc-1".into(),
                 user_id: "user-1".into(),
+                events: app.events.clone(),
             })
             .await
             .unwrap();

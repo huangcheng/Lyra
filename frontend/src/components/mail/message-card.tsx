@@ -8,13 +8,12 @@
  * panel (trash / reply / reply-all / forward) when handlers are passed.
  */
 
-import { format } from 'date-fns';
 import { File, Forward, Paperclip, Reply, ReplyAll, Shield, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { OpengpgMessageBanner } from '@/components/mail/opengpg-message-banner';
 import { DkimStatus } from '@/components/mail/dkim-status';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Avatar, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { t } from '@/i18n';
 import { api } from '@/lib/api-client';
@@ -28,7 +27,7 @@ import { mapApiMessage, type ApiMessage } from '@/lib/mail-api';
 import { allowSenderPrivacy } from '@/lib/privacy-api';
 import { sanitizeEmailHtmlForFrame } from '@/lib/sanitize-email-html';
 import { MailBodyFrame } from '@/components/mail/mail-body-frame';
-import { cn, getInitials, avatarTone } from '@/lib/utils';
+import { formatMailDate, cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
 import { useMailStore } from '@/stores/mail';
 import { useUIStore } from '@/stores/ui';
@@ -36,8 +35,6 @@ import { useUIStore } from '@/stores/ui';
 interface MessageCardProps {
   messageId: string;
   expanded: boolean;
-  /** Hide the subject line (redundant when the stack has a shared title). */
-  hideSubject?: boolean;
   onToggle: () => void;
   /** Hover-panel actions; all three must be present for the panel to render. */
   onReply?: (all: boolean) => void;
@@ -48,7 +45,6 @@ interface MessageCardProps {
 export function MessageCard({
   messageId,
   expanded,
-  hideSubject,
   onToggle,
   onReply,
   onForward,
@@ -62,13 +58,15 @@ export function MessageCard({
   const upsertMessage = useMailStore((s) => s.upsertMessage);
   const markMessageRead = useMailStore((s) => s.markMessageRead);
 
+  // A one-time permission belongs to this detail fetch, never to a cached list row.
+  const [imagePolicy, setImagePolicy] = useState<ApiMessage['remoteImagePolicy']>('block');
   const [allowRemoteContent, setAllowRemoteContent] = useState(false);
   const [bodyLoading, setBodyLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const autoMarkedRef = useRef(false);
-  const avatarUrl = useAvatar(mail?.from.email);
+  const avatarUrl = useAvatar(expanded ? mail?.from.email : undefined);
 
   // Always fetch the detail payload on expand (mirrors the old reader):
   // only GET /messages/:id sets remoteContentBlocked / opengpg, and list
@@ -88,6 +86,7 @@ export function MessageCard({
         if (cancelled) return;
         fetchedDetailRef.current = true;
         if (allowRemoteContent) fetchedWithRemoteRef.current = true;
+        setImagePolicy(msg.remoteImagePolicy);
         upsertMessage(mapApiMessage(msg));
       } catch (err: unknown) {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Failed to load message');
@@ -162,7 +161,8 @@ export function MessageCard({
 
   if (!mail) return null;
 
-  const fromLabel = mail.from.name ?? mail.from.email;
+  const fromLabel = mail.from.name || mail.from.email;
+  const recipient = mail.to[0]?.name || mail.to[0]?.email;
   const snippet = (mail.snippet || mail.bodyText || '').replace(/\s+/g, ' ').trim();
   const visibleAttachments = (mail.attachments ?? []).filter((a) => !a.isInline);
 
@@ -183,7 +183,7 @@ export function MessageCard({
       <div
         role="toolbar"
         aria-label={t(locale, 'mail.messageActions')}
-        className="flex items-center gap-1 rounded-lg bg-background/95 p-1 opacity-0 ring-1 ring-border/60 transition-opacity duration-100 pointer-events-none group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100"
+        className="flex items-center gap-1 rounded-lg bg-background/95 p-1 opacity-0 ring-1 ring-border/60 transition-opacity duration-100 pointer-events-none focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100"
         onClick={(e) => e.stopPropagation()}
       >
         {(
@@ -200,7 +200,7 @@ export function MessageCard({
             title={label}
             aria-label={label}
             onClick={action}
-            className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="focus-ring flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <Icon className="size-4" />
           </button>
@@ -214,21 +214,18 @@ export function MessageCard({
         <button
           type="button"
           onClick={handleHeaderClick}
-          className="flex w-full items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-left text-sm shadow-whisper transition-colors hover:bg-accent/50"
+          className="focus-ring flex w-full items-center gap-3 rounded-lg border border-border bg-muted/60 px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent/50"
         >
+          {!mail.isRead && <span className="sr-only">{t(locale, 'mail.unread')}</span>}
           <span className="flex w-2.5 shrink-0 justify-center">
             {!mail.isRead ? <span className="size-1.5 rounded-full bg-unread" aria-hidden /> : null}
           </span>
-          <Avatar className="h-7 w-7 shrink-0">
-            <AvatarImage src={avatarUrl ?? undefined} alt={fromLabel} />
-            <AvatarFallback className={cn('text-[11px]', avatarTone(fromLabel))}>
-              {getInitials(fromLabel)}
-            </AvatarFallback>
-          </Avatar>
-          <span className={cn('shrink-0', !mail.isRead && 'font-semibold')}>{fromLabel}</span>
+          <span className={cn('max-w-[35%] truncate', !mail.isRead && 'font-semibold')}>
+            {fromLabel}
+          </span>
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{snippet}</span>
           <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-            {format(new Date(mail.date), 'MMM d, h:mm a')}
+            {formatMailDate(mail.date, locale, 'compact')}
           </span>
         </button>
         {hoverPanel ? (
@@ -241,37 +238,57 @@ export function MessageCard({
   const showRemoteBanner = Boolean(mail.remoteContentBlocked) && !allowRemoteContent;
 
   return (
-    <article className="group relative overflow-hidden rounded-xl border border-border bg-card shadow-whisper">
-      {hoverPanel ? <div className="absolute top-3.5 right-4 z-10">{hoverPanel}</div> : null}
+    <article className="group relative min-w-0 [overflow-wrap:anywhere]">
+      {hoverPanel ? <div className="absolute top-0 right-0 z-10">{hoverPanel}</div> : null}
       <button
         type="button"
         onClick={handleHeaderClick}
-        className="flex w-full items-start gap-4 px-4 pt-4 pb-3 text-left text-sm"
+        className="focus-ring mb-5 flex w-full items-start gap-3 border-b pb-5 text-left text-sm focus-visible:ring-inset"
       >
-        <Avatar className="h-10 w-10 shrink-0">
-          <AvatarImage src={avatarUrl ?? undefined} alt={fromLabel} />
-          <AvatarFallback className={avatarTone(fromLabel)}>
-            {getInitials(fromLabel)}
-          </AvatarFallback>
-        </Avatar>
-        <div className="grid min-w-0 flex-1 gap-1">
-          <div className={cn('font-semibold', !mail.isRead && 'text-foreground')}>
+        {avatarUrl && (
+          <Avatar className="size-10 shrink-0 rounded empty:hidden">
+            <AvatarImage src={avatarUrl} alt="" />
+          </Avatar>
+        )}
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <div className="truncate text-[14px] font-semibold" title={mail.from.email}>
             {!mail.isRead ? (
-              <span className="mr-1.5 inline-block size-1.5 rounded-full bg-unread align-middle" />
+              <span className="mr-1.5 inline-block size-1.5 rounded-full bg-unread align-middle">
+                <span className="sr-only">{t(locale, 'mail.unread')}</span>
+              </span>
             ) : null}
             {fromLabel}
+            {mail.from.name && mail.from.email && (
+              <span
+                className="ml-2 hidden text-[13px] font-normal text-muted-foreground @min-[460px]/reader:inline"
+                title={mail.from.email}
+              >
+                {mail.from.email}
+              </span>
+            )}
           </div>
-          {!hideSubject ? (
-            <div className="line-clamp-1 text-[13px] font-medium">{mail.subject}</div>
-          ) : null}
-          <div className="line-clamp-1 text-xs text-muted-foreground">
-            <span className="font-medium">{t(locale, 'mail.to')}:</span>{' '}
-            {mail.to[0]?.name ?? mail.to[0]?.email ?? mail.from.email}
-          </div>
+          {mail.from.name && mail.from.email && (
+            <div className="truncate text-[13px] text-muted-foreground @min-[460px]/reader:hidden">
+              {mail.from.email}
+            </div>
+          )}
+          {recipient && (
+            <div className="truncate text-[13px] text-muted-foreground">
+              <span className="font-medium">{t(locale, 'mail.to')}:</span> {recipient}
+            </div>
+          )}
         </div>
         {mail.date ? (
-          <div className="shrink-0 text-xs text-muted-foreground">
-            {format(new Date(mail.date), 'PPpp')}
+          <div
+            className="max-w-[38%] text-right text-xs leading-5 text-muted-foreground"
+            title={formatMailDate(mail.date, locale, 'full')}
+          >
+            <span className="hidden @min-[500px]/reader:inline">
+              {formatMailDate(mail.date, locale, 'full')}
+            </span>
+            <span className="@min-[500px]/reader:hidden">
+              {formatMailDate(mail.date, locale, 'compact')}
+            </span>
           </div>
         ) : null}
       </button>
@@ -283,20 +300,20 @@ export function MessageCard({
         />
       ) : null}
       {showRemoteBanner ? (
-        <div className="px-4 pb-1">
-          <div className="flex items-center gap-2 rounded-lg border border-border px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
+        <div className="pb-3">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
             <Shield className="size-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1">{t(locale, 'mail.remoteContentHidden')}</span>
+            <span className="min-w-36 flex-1">{t(locale, 'mail.remoteContentHidden')}</span>
             <button
               type="button"
-              className="shrink-0 font-medium text-foreground underline underline-offset-2 hover:text-foreground/80"
+              className="focus-ring shrink-0 rounded-md font-medium text-foreground underline underline-offset-2 hover:text-foreground/80"
               onClick={() => setAllowRemoteContent(true)}
             >
               {t(locale, 'mail.showRemoteContent')}
             </button>
             <button
               type="button"
-              className="shrink-0 font-medium text-foreground underline underline-offset-2 hover:text-foreground/80"
+              className="focus-ring shrink-0 rounded-md font-medium text-foreground underline underline-offset-2 hover:text-foreground/80"
               onClick={() => {
                 void allowSenderPrivacy(mail.from.email)
                   .then(() => setAllowRemoteContent(true))
@@ -309,7 +326,7 @@ export function MessageCard({
         </div>
       ) : null}
       {pixelAdvisory && !showRemoteBanner ? (
-        <div className="px-4 pb-1">
+        <div className="pb-3">
           <div
             className="flex items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-3.5 py-2 text-[12px] text-muted-foreground"
             role="status"
@@ -320,12 +337,12 @@ export function MessageCard({
         </div>
       ) : null}
       {mail.dkim || mail.mailer ? (
-        <div className="flex flex-wrap items-center gap-2 px-4 pb-1">
+        <div className="flex flex-wrap items-center gap-2 pb-3">
           {mail.dkim ? <DkimStatus dkim={mail.dkim} locale={locale} /> : null}
           <MailerChip mailer={mail.mailer} locale={locale} />
         </div>
       ) : null}
-      <div className="px-4 pt-1 pb-4 text-sm">
+      <div className="pt-1 pb-2 text-[15px] leading-[1.7]">
         {loadError ? (
           <div className="flex flex-col items-start gap-3">
             <p className="whitespace-pre-wrap text-destructive">{loadError}</p>
@@ -344,9 +361,15 @@ export function MessageCard({
         ) : renderHtml ? (
           // Sanitized via sanitizeEmailHtmlForFrame (class/style kept — the
           // sandboxed frame isolates them); cid: images already resolved.
-          <MailBodyFrame html={renderHtml} onTrackingPixel={handleTrackingPixel} />
+          <MailBodyFrame
+            policy={imagePolicy}
+            html={renderHtml}
+            onTrackingPixel={handleTrackingPixel}
+          />
         ) : mail.bodyText ? (
-          <div className="whitespace-pre-wrap">{mail.bodyText}</div>
+          <div className="whitespace-pre-wrap max-w-[80ch] text-[15px] leading-[1.6]">
+            {mail.bodyText}
+          </div>
         ) : (
           <div className="flex flex-col items-start gap-3 text-muted-foreground">
             <p>{t(locale, 'mail.bodyUnavailable')}</p>
@@ -372,7 +395,7 @@ export function MessageCard({
                         setAttachmentError(t(locale, 'mail.attachmentDownloadError')),
                       )
                     }
-                    className="flex max-w-xs items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+                    className="focus-ring flex max-w-xs items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent"
                   >
                     <File className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                     <span className="min-w-0">

@@ -8,47 +8,18 @@
 import {
   createRouter as createTanStackRouter,
   createRootRoute,
+  lazyRouteComponent,
   createRoute,
-  Outlet,
   redirect,
 } from '@tanstack/react-router';
-import { MailLayout } from './components/mail-layout';
 import { AuthPage } from './components/auth-page';
-import { SettingsPage } from './components/settings-page';
-import { ContactsPage } from './components/contacts-page';
-import { CalendarPage } from './components/calendar-page';
-import { DashboardPage } from './components/dashboard-page';
-import { ConfirmDialogHost } from './components/confirm-dialog-host';
+import { RootLayout } from './components/root-layout';
 import { useAuthStore } from './stores/auth';
-import { useSyncEventSource } from './lib/use-sync-event-source';
-import { useMailNotifications } from '@/lib/use-mail-notifications';
-import { useEventNotifications } from '@/lib/use-event-notifications';
-import { useGlobalShortcuts } from '@/lib/use-global-shortcuts';
-import { CommandPaletteRoot } from '@/components/command-palette';
-import { ShortcutHelp } from '@/components/shortcut-help';
-import { AssistantWidget } from '@/components/assistant-widget';
-
 // ── Routes ─────────────────────────────────────────────────────
 
 const rootRoute = createRootRoute({
   component: RootLayout,
 });
-
-function RootLayout() {
-  useSyncEventSource();
-  useMailNotifications();
-  useEventNotifications();
-  useGlobalShortcuts();
-  return (
-    <div className="app-root">
-      <Outlet />
-      <ConfirmDialogHost />
-      <CommandPaletteRoot />
-      <ShortcutHelp />
-      <AssistantWidget />
-    </div>
-  );
-}
 
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -59,7 +30,7 @@ const indexRoute = createRoute({
       throw redirect({ to: '/login' });
     }
   },
-  component: MailLayout,
+  component: lazyRouteComponent(() => import('./components/mail-layout'), 'MailLayout'),
 });
 
 const loginRoute = createRoute({
@@ -83,7 +54,7 @@ const settingsRoute = createRoute({
       throw redirect({ to: '/login' });
     }
   },
-  component: SettingsPage,
+  component: lazyRouteComponent(() => import('./components/settings-page'), 'SettingsPage'),
 });
 
 const contactsRoute = createRoute({
@@ -95,7 +66,7 @@ const contactsRoute = createRoute({
       throw redirect({ to: '/login' });
     }
   },
-  component: ContactsPage,
+  component: lazyRouteComponent(() => import('./components/contacts-page'), 'ContactsPage'),
 });
 
 const calendarRoute = createRoute({
@@ -107,7 +78,7 @@ const calendarRoute = createRoute({
       throw redirect({ to: '/login' });
     }
   },
-  component: CalendarPage,
+  component: lazyRouteComponent(() => import('./components/calendar-page'), 'CalendarPage'),
 });
 
 const dashboardRoute = createRoute({
@@ -119,7 +90,7 @@ const dashboardRoute = createRoute({
       throw redirect({ to: '/login' });
     }
   },
-  component: DashboardPage,
+  component: lazyRouteComponent(() => import('./components/dashboard-page'), 'DashboardPage'),
 });
 
 // ── Route tree ─────────────────────────────────────────────────

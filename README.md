@@ -27,7 +27,7 @@ Full deploy notes (Postgres, HTTPS, install script): [`deploy/README.md`](deploy
 |------|------|--------|
 | API + sync | `backend/` | Rust + Axum; `/api/v1`; see [`backend/README.md`](backend/README.md) |
 | Web UI | `frontend/` | Vite + React; see [`frontend/README.md`](frontend/README.md) |
-| Dual-DB migrations | `backend/migrations/{sqlite,postgres}/` | Auto-run on boot |
+| Database migrations | `backend/migrations/{sqlite,postgres,mysql}/` | Auto-run on boot |
 
 ```bash
 # Backend (requires LYRA_MASTER_KEY + LYRA_PUBLIC_URL)
@@ -44,7 +44,7 @@ Common checks from the repo root:
 | `make fmt` | Prettier + `cargo fmt` |
 | `make lint` | oxlint + tsc + clippy |
 | `make test` | vitest + `cargo test --bin lyra_backend` |
-| `make check` | format check + lint + tests + secret scan |
+| `make check` | migration validation + format check + lint + tests + secret scan |
 | `make secretscan` | gitleaks full-history scan |
 
 Install commit hooks: `make pre-commit-install` (gitleaks on every commit).
@@ -56,7 +56,7 @@ Install commit hooks: `make pre-commit-install` (gitleaks on every commit).
 - Sync progress + Settings → Accounts **error log** (scrubbed IMAP/JMAP detail)
 - OpenGPG keys, remote-image privacy controls, Microsoft / Yandex mail OAuth
 - Encrypted full-instance backup & restore (age-encrypted archives, Settings → Backup)
-- SQLite (default) or PostgreSQL; Redis optional for sessions/jobs
+- SQLite (default), PostgreSQL or MySQL; Redis optional for sessions/jobs
 
 ## Docs
 

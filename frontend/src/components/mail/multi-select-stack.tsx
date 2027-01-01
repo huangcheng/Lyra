@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 /**
  * Multi-select reading pane: the anchor conversation on a front card with
  * stacked page edges behind it (Apple Mail style), plus the bulk action bar
@@ -70,8 +71,8 @@ export function BulkActionBar({
   /** Selected conversations in the current view order. */
   convos: Conversation[];
   /** Anchor position within the selection (for the ‹ i of N › pager). */
-  position: { index: number; total: number };
-  onStep: (delta: 1 | -1) => void;
+  position?: { index: number; total: number };
+  onStep?: (delta: 1 | -1) => void;
   onError: (message: string | null) => void;
 }) {
   const locale = useUIStore((s) => s.locale);
@@ -84,7 +85,7 @@ export function BulkActionBar({
   const [moveProgress, setMoveProgress] = useState<{ done: number; total: number } | null>(null);
 
   const ids = convos.flatMap((c) => c.messages.map((m) => m.id));
-  const anchorConvo = convos[position.index] ?? convos[0];
+  const anchorConvo = convos[position?.index ?? 0] ?? convos[0];
   const anchorAccountId = anchorConvo?.latest.accountId;
   const anyUnread = convos.some((c) => c.unreadCount > 0);
   const anyUnstarred = convos.some((c) => !c.anyStarred);
@@ -133,35 +134,42 @@ export function BulkActionBar({
     'shrink-0 rounded-[7px] text-ter-foreground hover:bg-accent hover:text-foreground';
 
   return (
-    <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border/60 p-2">
-      <span className="px-1 text-[11px] tabular-nums text-muted-foreground">
+    <div
+      className={cn(
+        'flex items-center gap-1.5 overflow-x-auto',
+        position && 'shrink-0 border-b border-border/60 p-2',
+      )}
+    >
+      <span className="px-1 text-xs tabular-nums text-muted-foreground">
         {t(locale, 'mail.selectionCount', { count: convos.length })}
       </span>
-      <div className="flex items-center gap-0.5">
-        <Button
-          variant="ghost"
-          size="icon"
-          className={iconClass}
-          disabled={busy || position.index >= position.total - 1}
-          onClick={() => onStep(1)}
-          aria-label={t(locale, 'mail.prevConversation')}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <span className="text-[11px] tabular-nums text-muted-foreground">
-          {position.index + 1} / {position.total}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={iconClass}
-          disabled={busy || position.index <= 0}
-          onClick={() => onStep(-1)}
-          aria-label={t(locale, 'mail.nextConversation')}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
+      {position && onStep && (
+        <div className="flex items-center gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className={iconClass}
+            disabled={busy || position.index <= 0}
+            onClick={() => onStep(-1)}
+            aria-label={t(locale, 'mail.prevConversation')}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <span className="text-[11px] tabular-nums text-muted-foreground">
+            {position.index + 1} / {position.total}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={iconClass}
+            disabled={busy || position.index >= position.total - 1}
+            onClick={() => onStep(1)}
+            aria-label={t(locale, 'mail.nextConversation')}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
       <div className="mx-1 h-4 w-px bg-border/60" />
       <Button
         variant="ghost"
@@ -284,7 +292,7 @@ export function BulkActionBar({
         aria-label={t(locale, 'mail.clearSelection')}
         onClick={() => {
           const anchor = selectionAnchorKey;
-          if (anchor) {
+          if (position && anchor) {
             const keep = convos.find((c) => c.key === anchor);
             if (keep) {
               const target = keep.messages.find((m) => !m.isRead) ?? keep.latest;

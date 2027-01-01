@@ -19,7 +19,7 @@
  * up when the UI asks for it.
  */
 
-const VERSION = 'lyra-v2';
+const VERSION = 'lyra-v4';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 

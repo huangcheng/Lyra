@@ -8,6 +8,7 @@ import {
   isMultiSelection,
   rangeKeys,
   selectAll,
+  selectionReaderId,
   singleSelect,
   targetMessageId,
   toggleKey,
@@ -157,5 +158,16 @@ describe('targetMessageId', () => {
   it('falls back to the latest message when all are read', () => {
     const c = convo([msg('m1'), msg('m2'), msg('m3')]);
     expect(targetMessageId(c)).toBe('m3');
+  });
+});
+
+describe('selectionReaderId', () => {
+  const thread = convo([msg('first', false), msg('last')]);
+  it('leaves checked mail closed in a full-width inbox', () => {
+    expect(selectionReaderId([thread], thread.key, false)).toBeNull();
+  });
+  it('follows the first unread in split view and clears a removed anchor', () => {
+    expect(selectionReaderId([thread], thread.key, true)).toBe('first');
+    expect(selectionReaderId([], thread.key, true)).toBeNull();
   });
 });

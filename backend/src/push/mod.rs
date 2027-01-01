@@ -162,6 +162,7 @@ mod tests {
             has_attachments: false,
             labels: None,
             remote_content_blocked: false,
+            remote_image_policy: None,
             opengpg: None,
             attachments: None,
             dkim: None,

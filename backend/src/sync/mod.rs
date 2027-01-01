@@ -107,6 +107,7 @@ pub async fn run_account_sync(
         .map_err(|e| SyncError::InvalidInput(e.to_string()))?;
     let outcome = plugin
         .sync_account(&SyncCtx {
+            events: app.events.clone(),
             account_id: account_id.to_string(),
             user_id: user_id.to_string(),
         })
@@ -1018,6 +1019,60 @@ mod tests {
             .await
             .unwrap();
         assert!(since_state.is_none());
+    }
+
+    #[tokio::test]
+    async fn imap_snapshot_recovers_sparse_uids_and_respects_tombstones() {
+        let pool = test_pool().await;
+        let db = as_db(&pool);
+        let (_, account) = seed_user_and_account(&pool).await;
+        upsert_folder(&db, &account, "INBOX", Some("/"), &[])
+            .await
+            .unwrap();
+        let folder = get_folder_id(&db, &account, "INBOX").await.unwrap();
+        persist_imap_folder_batch(
+            &db,
+            &account,
+            &folder,
+            &[sample_imap_message(15), sample_imap_message(250)],
+            1,
+            250,
+            0,
+            false,
+        )
+        .await
+        .unwrap();
+        let server = [250, 105, 600, 30].into_iter().collect();
+        let (deleted, missing) =
+            super::store::reconcile_folder_deletions(&db, &account, &folder, &server)
+                .await
+                .unwrap();
+        assert_eq!(deleted, 1);
+        assert_eq!(missing, vec![30, 105, 600]);
+        let server = [250, 15].into_iter().collect();
+        let (deleted, missing) =
+            super::store::reconcile_folder_deletions(&db, &account, &folder, &server)
+                .await
+                .unwrap();
+        assert_eq!(deleted, 0);
+        assert!(missing.is_empty());
+    }
+
+    #[test]
+    fn only_inserts_announce_committed_mail() {
+        let ctx = crate::protocol::SyncCtx {
+            account_id: "a".into(),
+            user_id: "u".into(),
+            events: crate::kernel::EventBus::new(),
+        };
+        let mut rx = ctx.events.subscribe();
+        ctx.mail_committed("f", 0);
+        assert!(rx.try_recv().is_err());
+        ctx.mail_committed("f", 1);
+        assert_eq!(
+            sync_event_json(&rx.try_recv().unwrap()),
+            serde_json::json!({"type":"mail_committed","accountId":"a","folderId":"f"})
+        );
     }
 
     #[test]

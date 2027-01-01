@@ -953,7 +953,7 @@ export function SettingsPage() {
   };
 
   const soonBadge = (
-    <Badge variant="outline" className="text-[10.5px] font-normal text-muted-foreground">
+    <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
       {t(locale, 'common.soon')}
     </Badge>
   );
@@ -1276,7 +1276,7 @@ export function SettingsPage() {
                               ) : null}
                               <button
                                 type="button"
-                                className="mt-1 text-[11.5px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                                className="focus-ring mt-1 rounded-md text-[11.5px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                                 onClick={() => openErrorLog(account.id)}
                               >
                                 {t(locale, 'settings.accounts.showErrorLog')}
@@ -1343,7 +1343,7 @@ export function SettingsPage() {
                               </Tooltip>
                               {pimMessage ? (
                                 <span
-                                  className="max-w-40 truncate text-[10.5px] text-muted-foreground"
+                                  className="max-w-40 truncate text-[11px] text-muted-foreground"
                                   title={pimMessage}
                                   role="status"
                                 >
@@ -1386,7 +1386,7 @@ export function SettingsPage() {
 
                   <button
                     type="button"
-                    className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-border/80 px-5 py-3.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+                    className="focus-ring flex w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-border/80 px-5 py-3.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
                     onClick={() => {
                       resetForm();
                       setEditingAccount(null);
@@ -1464,8 +1464,8 @@ export function SettingsPage() {
                         disabled={spamSaving || !spamSettings}
                         className={
                           spamSettings?.sensitivity === level
-                            ? 'h-7 rounded-md bg-card px-3 text-sm font-medium text-foreground'
-                            : 'h-7 rounded-md px-3 text-sm font-medium'
+                            ? 'focus-ring h-7 rounded-md bg-card px-3 text-sm font-medium text-foreground'
+                            : 'focus-ring h-7 rounded-md px-3 text-sm font-medium'
                         }
                         onClick={() =>
                           void applySpamSettings({ sensitivity: level as SpamSensitivity })
@@ -1884,7 +1884,7 @@ export function SettingsPage() {
                       <button
                         type="button"
                         className={cn(
-                          'flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                          'focus-ring flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                           formData.protocol === 'jmap'
                             ? 'bg-card text-foreground'
                             : 'text-muted-foreground hover:text-foreground',
@@ -1899,7 +1899,7 @@ export function SettingsPage() {
                       <button
                         type="button"
                         className={cn(
-                          'flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                          'focus-ring flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                           formData.protocol !== 'jmap'
                             ? 'bg-card text-foreground'
                             : 'text-muted-foreground hover:text-foreground',
@@ -1988,7 +1988,7 @@ export function SettingsPage() {
                       <button
                         type="button"
                         className={cn(
-                          'flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                          'focus-ring flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                           formData.authType === 'bearer'
                             ? 'bg-card text-foreground'
                             : 'text-muted-foreground hover:text-foreground',
@@ -2000,7 +2000,7 @@ export function SettingsPage() {
                       <button
                         type="button"
                         className={cn(
-                          'flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                          'focus-ring flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                           formData.authType !== 'bearer'
                             ? 'bg-card text-foreground'
                             : 'text-muted-foreground hover:text-foreground',

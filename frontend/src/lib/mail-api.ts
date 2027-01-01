@@ -53,6 +53,7 @@ export interface ApiMessage {
   hasAttachments: boolean;
   attachments?: ApiAttachment[];
   remoteContentBlocked?: boolean;
+  remoteImagePolicy?: 'block' | 'proxy' | 'direct';
   dkim?: DkimInfo | null;
   opengpg?: {
     encrypted: boolean;
@@ -167,7 +168,7 @@ export function mapApiMessage(msg: ApiMessage | Record<string, unknown>): MailMe
     mailer: row.mailer ?? null,
     referencesHeaders: row.referencesHeaders ?? undefined,
     labels: parseLabels(row.labels),
-    subject: row.subject ?? '(no subject)',
+    subject: row.subject ?? '',
     from: parseAddress(row.fromAddress),
     to: parseAddresses(row.toAddresses),
     cc: parseAddresses(row.ccAddresses),

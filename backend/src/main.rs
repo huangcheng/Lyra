@@ -106,7 +106,9 @@ async fn security_headers(req: Request, next: middleware::Next) -> Response {
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
-    headers.insert(header::CONTENT_SECURITY_POLICY, spa_csp_header());
+    // Multiple policies are enforced together. Keep stricter route policies
+    // (notably the avatar SVG response) in addition to the SPA baseline.
+    headers.append(header::CONTENT_SECURITY_POLICY, spa_csp_header());
     res
 }
 
@@ -486,6 +488,36 @@ mod tests {
         assert!(csp.contains("https://challenges.cloudflare.com"));
         assert!(csp.contains("https://*.hcaptcha.com"));
         assert!(csp.contains("frame-src https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com https://www.google.com https://recaptcha.google.com"));
+    }
+
+    #[tokio::test]
+    async fn route_csp_survives_baseline_headers() {
+        let app = Router::new()
+            .route(
+                "/",
+                axum::routing::get(|| async {
+                    [(header::CONTENT_SECURITY_POLICY, "script-src 'none'")]
+                }),
+            )
+            .layer(middleware::from_fn(security_headers));
+        let res = app.oneshot(Request::new(Body::empty())).await.unwrap();
+        let policies = res.headers().get_all(header::CONTENT_SECURITY_POLICY);
+        assert!(policies.iter().any(|v| v == "script-src 'none'"));
+        assert!(policies.iter().any(|v| v == spa_csp_header()));
+    }
+
+    #[tokio::test]
+    async fn crypto_response_hides_storage_errors() {
+        for res in [
+            auth::AuthError::Crypto(crypto::CryptoError::Storage("driver details".into()))
+                .into_response(),
+            sync::SyncError::Crypto("driver details".into()).into_response(),
+        ] {
+            let (status, body) = response_json(res).await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(body["code"], "internal_error");
+            assert_eq!(body["error"], "internal error");
+        }
     }
 
     async fn test_app() -> (Router, DbPool) {

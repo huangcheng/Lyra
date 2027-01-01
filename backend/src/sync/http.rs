@@ -129,6 +129,14 @@ pub(crate) fn sync_event_json(ev: &AppEvent) -> serde_json::Value {
             "type": "sync_started",
             "accountId": account_id,
         }),
+        AppEvent::MailCommitted {
+            account_id,
+            folder_id,
+        } => serde_json::json!({
+            "type": "mail_committed",
+            "accountId": account_id,
+            "folderId": folder_id,
+        }),
         AppEvent::SyncComplete { account_id } => serde_json::json!({
             "type": "sync_complete",
             "accountId": account_id,
@@ -151,18 +159,26 @@ pub(crate) fn sse_from_app_event(ev: &AppEvent) -> Event {
 pub(crate) async fn sync_events(
     State(state): State<AuthState>,
     AuthUser(_user_id): AuthUser,
-) -> Sse<impl futures_util::Stream<Item = Result<Event, std::convert::Infallible>>> {
+) -> impl axum::response::IntoResponse {
     let rx = state.app.events.subscribe();
     let stream = futures_util::stream::unfold(rx, |mut rx| async move {
         loop {
             match rx.recv().await {
-                Ok(ev) => return Some((Ok(sse_from_app_event(&ev)), rx)),
+                Ok(ev) => {
+                    return Some((
+                        Ok::<_, std::convert::Infallible>(sse_from_app_event(&ev)),
+                        rx,
+                    ));
+                }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
             }
         }
     });
-    Sse::new(stream).keep_alive(KeepAlive::default())
+    (
+        [("x-accel-buffering", "no")],
+        Sse::new(stream).keep_alive(KeepAlive::default()),
+    )
 }
 
 /// True when any `sync_account` job for `user_id` is pending or running.
@@ -872,6 +888,13 @@ pub(crate) async fn finalize_message_response_with_opengpg(
         } else {
             None
         };
+        response.remote_image_policy = Some(if !allow {
+            crate::privacy::RemoteImagePolicy::Block
+        } else if proxy_signer.is_some() {
+            crate::privacy::RemoteImagePolicy::Proxy
+        } else {
+            crate::privacy::RemoteImagePolicy::Direct
+        });
         let rewritten = rewrite_remote_images(html, allow, proxy_signer.as_ref());
         response.remote_content_blocked = rewritten.blocked;
         *html = rewritten.html;
@@ -2127,7 +2150,15 @@ pub(crate) async fn save_draft(
             }
             // Sync so the appended draft gains a local row; then locate it by
             // the Message-ID we stamped. Offline accounts still return saved.
-            let _ = crate::sync::imap_sync_account(db, &user_id, &body.account_id).await;
+            let _ = crate::sync::imap_sync_account(
+                db,
+                &crate::protocol::SyncCtx {
+                    account_id: body.account_id.clone(),
+                    user_id: user_id.clone(),
+                    events: state.app.events.clone(),
+                },
+            )
+            .await;
             let header = outbound.message_id.clone().unwrap_or_default();
             let new_id = message_id_by_header(db, &body.account_id, &header).await?;
             Ok(Json(serde_json::json!({
@@ -3559,6 +3590,48 @@ mod dkim_lazy_tests {
         let (state, user_id, message_id) = seed_filled_message().await;
         let resp = open_message(state, &user_id, message_id).await;
         assert!(resp.dkim.is_none());
+    }
+
+    #[tokio::test]
+    async fn html_detail_reports_effective_image_permissions_without_img_tags() {
+        use crate::privacy::RemoteImagePolicy;
+        let (state, user_id, message_id) = seed_filled_message().await;
+        let DbPool::Sqlite(pool) = state.db() else {
+            panic!("expected sqlite")
+        };
+        sqlx::query("UPDATE message SET body_html = ? WHERE id = ?")
+            .bind(r#"<div style="background:url(https://example.com/image)">hello</div>"#)
+            .bind(&message_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        let list = query_user_messages(state.db(), &user_id, None, None, None)
+            .await
+            .unwrap();
+        assert_eq!(list.len(), 1);
+        assert!(list[0].body_text.is_none() && list[0].body_html.is_none());
+        let detail = open_message(state.clone(), &user_id, message_id.clone()).await;
+        assert!(detail.body_html.is_some());
+        assert!(!detail.remote_content_blocked);
+        assert_eq!(detail.remote_image_policy, Some(RemoteImagePolicy::Block));
+        let row = load_message_row(state.db(), &user_id, &message_id)
+            .await
+            .unwrap();
+        let allowed = finalize_message_response_with_opengpg(&state, &user_id, None, &row, true)
+            .await
+            .unwrap();
+        assert_eq!(allowed.remote_image_policy, Some(RemoteImagePolicy::Direct));
+        state
+            .kv()
+            .set(
+                &format!("user:{user_id}:privacy"),
+                r#"{"remoteImages":"proxy"}"#,
+                None,
+            )
+            .await
+            .unwrap();
+        let proxied = open_message(state, &user_id, message_id).await;
+        assert_eq!(proxied.remote_image_policy, Some(RemoteImagePolicy::Proxy));
     }
 
     /// A stored verdict surfaces through the handler and is not refetched.

@@ -2,13 +2,14 @@
 """Port backend/migrations/sqlite -> backend/migrations/mysql.
 
 Run from anywhere after adding a new sqlite migration:
-    python scripts/port-mysql-migrations.py
+    python3 scripts/port-mysql-migrations.py
 
 Special-cased migrations (hand-written MySQL forms):
 - 0009 FTS5 virtual table + triggers  -> one multi-column FULLTEXT ngram index
 - 0011 self-referencing data migration -> multi-table DELETE + CONCAT
 
-Everything else is a mechanical transform; review the diff.
+Only missing files or untouched migration scaffolds are generated. Keep
+hand-written SQL and the checksums of applied migrations intact. Review the diff.
 """
 
 import io, os, re, glob
@@ -75,7 +76,7 @@ def transform(body: str, fname: str) -> str:
         # (MySQL silently ignores inline REFERENCES on ADD COLUMN; the type
         # matters so later CREATE INDEX on the column is legal.)
         m2 = re.match(r"^(\s*ALTER TABLE\s+\w+\s+ADD COLUMN\s+)(\w+)(\s+)TEXT\b", let, re.I)
-        if m2:
+        if m2 and ID_RE.match(m2.group(2) + ' TEXT'):
             let = m2.group(1) + m2.group(2) + m2.group(3) + 'VARCHAR(36)' + let[m2.end():]
         # MySQL: TEXT columns reject literal defaults - parenthesize
         if re.search(r"\bTEXT\b", let) and "DEFAULT '" in let and "DEFAULT (" not in let:
@@ -124,13 +125,22 @@ DROP INDEX message_fts_from ON message;
 count = 0
 for path in sorted(glob.glob(os.path.join(SRC, '*.sql'))):
     fname = os.path.basename(path)
+    target = os.path.join(DST, fname)
+    if os.path.exists(target):
+        existing = io.open(target, encoding='utf-8').read()
+        if not existing.startswith('-- TODO: ') or any(
+            line.strip() and not line.startswith('--') for line in existing.splitlines()
+        ):
+            continue
     body = io.open(path, encoding='utf-8').read()
+    if body.startswith('-- TODO: '):
+        continue
     if fname.startswith('0009_message_fts.'):
         out = FTS_UP if '.up.' in fname else FTS_DOWN
     elif fname.startswith('0011_merge_legacy_bare_uid_messages.'):
         out = MERGE_0011_UP if '.up.' in fname else 'DELETE FROM message WHERE 1=0;'
     else:
         out = transform(body, fname)
-    io.open(os.path.join(DST, fname), 'w', encoding='utf-8', newline='\n').write(out + ('\n' if not out.endswith('\n') else ''))
+    io.open(target, 'w', encoding='utf-8', newline='\n').write(out + ('\n' if not out.endswith('\n') else ''))
     count += 1
 print('ported', count, 'files ->', DST)

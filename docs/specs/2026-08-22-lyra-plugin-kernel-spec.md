@@ -18,7 +18,7 @@ Close the end-to-end mail path on the new kernel:
 2. Enqueue sync (do not run a full mailbox fetch inside the HTTP handler).  
 3. Worker syncs → Inbox fills → open a message → compose / reply / send.  
 4. Settings **Sync** button enqueues the same job.  
-5. Background poll every 5 minutes per active account.  
+5. Background poll every 60 seconds per active account by default.
 6. **Snooze** (existing reading-pane control) becomes a real delayed job.
 
 **Out of this cycle (POP3 dropped entirely — decided 2026-09-03):** Graph/EWS/OAuth, IMAP IDLE / JMAP push, send-later UI, email-OTP product flow, CardDAV/CalDAV polish, attachments/search in the reading pane, a separate `lyra-worker` binary.
@@ -113,9 +113,9 @@ Protocol-blind. For one account:
 | Account saved | Enqueue `SyncAccount { id }` |
 | Settings Sync | Enqueue one account or all active |
 | Backend start | Enqueue each active account |
-| Every 5 minutes | Per-account poll job; skip if in-flight |
+| Every `SYNC_POLL_SECS` (default 60 seconds) | Skip the scheduled poll if a job is queued or running |
 
-Per-account mutex: a second trigger while running **no-ops** (or returns `already_syncing`). On repeated failure, poll interval doubles up to 1 hour; success resets to 5 minutes.
+Workers serialize syncs per account. Manual requests reuse an existing job. Push notifications during an active sync can queue one follow-up. Repeated failures double the delay up to one hour. Success resets it to the configured interval.
 
 UI: Settings shows last sync time, Sync button, status `idle | syncing | error`. Mail list reloads on `SyncComplete`. Empty Inbox after a successful sync is real data.
 
@@ -202,7 +202,7 @@ Rules:
 | Sync already running | No-op / `already_syncing` |
 | Probe finds nothing | Not fatal; user fills hosts |
 | Redis down (production) | Auth fails closed; mail DB still readable after existing sessions expire — do not fall back to stuffing sessions into SQLite silently |
-| Job worker panic | Job stays `pending`/`failed`; retry with backoff; cursor rules unchanged |
+| Job worker panic | Fail the job, release its account slot and report a generic error. Avoid automatic replay of a send with uncertain delivery. Cursor rules stay unchanged. |
 
 HTTP errors: stable JSON shape; user-facing copy in client i18n.
 

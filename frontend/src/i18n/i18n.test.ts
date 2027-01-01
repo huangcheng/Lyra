@@ -55,3 +55,23 @@ describe('i18n dictionaries', () => {
     expect(t('zh', 'mail.conversationCount', { count: 3 })).toContain('3');
   });
 });
+
+it('resolves literal translation keys used by the UI in both dictionaries', () => {
+  const files = import.meta.glob<string>(
+    ['../components/**/*.tsx', '../lib/**/*.ts', '!../lib/**/*.test.ts'],
+    {
+      eager: true,
+      query: '?raw',
+      import: 'default',
+    },
+  );
+  const known = new Set(leafPaths(en));
+  const missing: string[] = [];
+  for (const [file, source] of Object.entries(files)) {
+    for (const [, key] of source.matchAll(/\bt\(\s*[^,;\n]+,\s*['"]([\w.]+)['"]/g)) {
+      if (!known.has(key)) missing.push(`${file} – ${key}`);
+    }
+  }
+  expect(Object.keys(files).length).toBeGreaterThan(0);
+  expect(missing).toEqual([]);
+});

@@ -5,16 +5,13 @@
 #![allow(dead_code)] // seam wired in main; index/search callers land incrementally
 
 use async_trait::async_trait;
+use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, JoinType, LikeExpr, Order, Query};
 use sea_orm::{ConnectionTrait, DbBackend, QueryResult, Statement, Value};
 use std::sync::Arc;
 use thiserror::Error;
 
 use crate::db_row::id_param;
 use crate::storage::DbPool;
-
-/// LIKE escape char for the CJK fallback paths (kept a constant so the
-/// SQL literal and the Rust-side escaping can never drift apart).
-const LIKE_ESCAPE: char = '\\';
 
 /// One ranked search hit.
 #[derive(Debug, Clone, PartialEq)]
@@ -200,16 +197,13 @@ pub async fn search_message_ids(
     // Non-ASCII queries fall back to LIKE semantics on either backend.
     let cjk_query = !query.is_ascii();
     let hits = match db.backend() {
-        DbBackend::Sqlite if cjk_query => {
-            sqlite_like_search_message_ids(db, query, &user, &account, &folder, limit).await?
+        DbBackend::Sqlite | DbBackend::Postgres if cjk_query => {
+            like_search_message_ids(db, query, user, account, folder, limit).await?
         }
         DbBackend::Sqlite => {
             sqlite_search_message_ids(db, query, &user, &account, &folder, limit).await?
         }
         #[cfg(feature = "postgres")]
-        DbBackend::Postgres if cjk_query => {
-            postgres_like_search_message_ids(db, query, &user, &account, &folder, limit).await?
-        }
         DbBackend::Postgres => {
             postgres_search_message_ids(db, query, &user, &account, &folder, limit).await?
         }
@@ -265,141 +259,82 @@ async fn sqlite_search_message_ids(
     rows.iter().map(hit_from_row).collect()
 }
 
-/// LIKE-based search for non-ASCII (CJK) queries: every whitespace token
-/// must appear in some searched column. Slower than FTS, correct for
-/// substring languages; the result cap keeps it bounded.
-#[allow(clippy::ref_option)]
-async fn sqlite_like_search_message_ids(
-    db: &DbPool,
-    query: &str,
-    user: &Value,
-    account: &Option<Value>,
-    folder: &Option<Value>,
-    limit: i64,
-) -> Result<Vec<SearchHit>, SearchError> {
-    const COLUMNS: [&str; 4] = ["m.subject", "m.snippet", "m.body_text", "m.from_address"];
-    let tokens: Vec<&str> = query.split_whitespace().filter(|t| !t.is_empty()).collect();
-    if tokens.is_empty() {
-        return Err(SearchError::InvalidQuery);
+/// Match a literal substring in any searchable field of the message aliased as
+/// `m`. Shared by the non-ASCII search and the no-index fallback. Use an
+/// explicit escape character independent of the server's backslash settings.
+pub(crate) fn message_contains(backend: DbBackend, term: &str) -> Condition {
+    let escaped = term
+        .replace('!', "!!")
+        .replace('%', "!%")
+        .replace('_', "!_");
+    let pattern = format!("%{escaped}%");
+    let mut any = Condition::any();
+    for col in ["subject", "snippet", "body_text", "from_address"] {
+        let field = Expr::col((Alias::new("m"), Alias::new(col)));
+        let condition = if backend == DbBackend::Postgres {
+            // from_address is JSONB on PostgreSQL.
+            let text = if col == "from_address" {
+                field.cast_as(Alias::new("text"))
+            } else {
+                field
+            };
+            // SeaQuery 1.0 parenthesizes the ESCAPE clause inside ILIKE's
+            // operand. Keep ESCAPE outside and let it renumber the binds.
+            Expr::cust_with_exprs("$1 ILIKE $2 ESCAPE '!'", [text, Expr::val(pattern.clone())])
+        } else {
+            field.like(LikeExpr::new(pattern.clone()).escape('!'))
+        };
+        any = any.add(condition);
     }
-    // One `(col LIKE ? OR …)` group per token, ANDed across tokens.
-    let mut conditions = Vec::new();
-    for _token in &tokens {
-        let per_col = COLUMNS
-            .iter()
-            .map(|c| format!("{c} LIKE ? ESCAPE '{LIKE_ESCAPE}'"))
-            .collect::<Vec<_>>()
-            .join(" OR ");
-        conditions.push(format!("({per_col})"));
-    }
-    let sql = format!(
-        r"
-        SELECT m.id AS message_id
-        FROM message m
-        JOIN mail_account a ON m.account_id = a.id
-        WHERE a.user_id = ?
-          AND m.is_deleted = 0
-          AND (? IS NULL OR m.account_id = ?)
-          AND (? IS NULL OR m.folder_id = ?)
-          AND {}
-        ORDER BY m.date DESC
-        LIMIT ?
-        ",
-        conditions.join(" AND ")
-    );
-    let mut binds: Vec<Value> = vec![
-        user.clone(),
-        value_or_null(account.as_ref()),
-        value_or_null(account.as_ref()),
-        value_or_null(folder.as_ref()),
-        value_or_null(folder.as_ref()),
-    ];
-    for token in &tokens {
-        let escaped = token
-            .replace(LIKE_ESCAPE, "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        let pattern = format!("%{escaped}%");
-        for _ in COLUMNS {
-            binds.push(Value::from(pattern.clone()));
-        }
-    }
-    binds.push(Value::from(limit));
-    let stmt = Statement::from_sql_and_values(DbBackend::Sqlite, sql.as_str(), binds);
-    let rows = db.orm().query_all_raw(stmt).await.map_err(orm_err)?;
-    Ok(rows
-        .iter()
-        .map(|row| SearchHit {
-            message_id: row.try_get::<String>("", "message_id").unwrap_or_default(),
-            rank: 0.0,
-        })
-        .collect())
+    any
 }
 
-/// LIKE variant for CJK on PostgreSQL (`simple` tsvector has the same
-/// whole-run tokenization problem; ILIKE restores substring semantics).
-#[cfg(feature = "postgres")]
-#[allow(clippy::ref_option)]
-async fn postgres_like_search_message_ids(
+/// Whole-run tokenizers miss CJK substrings. Require every token, possibly
+/// in different columns, and let SeaQuery number the binds for each backend.
+async fn like_search_message_ids(
     db: &DbPool,
     query: &str,
-    user: &Value,
-    account: &Option<Value>,
-    folder: &Option<Value>,
+    user: Value,
+    account: Option<Value>,
+    folder: Option<Value>,
     limit: i64,
 ) -> Result<Vec<SearchHit>, SearchError> {
-    const COLUMNS: [&str; 4] = ["m.subject", "m.snippet", "m.body_text", "m.from_address"];
-    let tokens: Vec<&str> = query.split_whitespace().filter(|t| !t.is_empty()).collect();
-    if tokens.is_empty() {
+    if query.trim().is_empty() {
         return Err(SearchError::InvalidQuery);
     }
-    let mut conditions = Vec::new();
-    for _token in &tokens {
-        let per_col = COLUMNS
-            .iter()
-            .map(|c| format!("{c} ILIKE ?"))
-            .collect::<Vec<_>>()
-            .join(" OR ");
-        conditions.push(format!("({per_col})"));
+    let mut select = Query::select();
+    select
+        .expr_as(Expr::cust("CAST(m.id AS text)"), Alias::new("message_id"))
+        .from_as(Alias::new("message"), Alias::new("m"))
+        .join_as(
+            JoinType::InnerJoin,
+            Alias::new("mail_account"),
+            Alias::new("a"),
+            Expr::cust("m.account_id = a.id"),
+        )
+        .and_where(Expr::cust("a.user_id").eq(user))
+        .and_where(Expr::cust("m.is_deleted").eq(false));
+    if let Some(account) = account {
+        select.and_where(Expr::cust("m.account_id").eq(account));
     }
-    let sql = format!(
-        r"
-        SELECT m.id AS message_id
-        FROM message m
-        JOIN mail_account a ON m.account_id = a.id
-        WHERE a.user_id = ?
-          AND m.is_deleted = FALSE
-          AND (? IS NULL OR m.account_id = ?)
-          AND (? IS NULL OR m.folder_id = ?)
-          AND {}
-        ORDER BY m.date DESC
-        LIMIT ?
-        ",
-        conditions.join(" AND ")
-    );
-    let mut binds: Vec<Value> = vec![
-        user.clone(),
-        value_or_null(account.as_ref()),
-        value_or_null(account.as_ref()),
-        value_or_null(folder.as_ref()),
-        value_or_null(folder.as_ref()),
-    ];
-    for token in &tokens {
-        let pattern = format!("%{token}%");
-        for _ in COLUMNS {
-            binds.push(Value::from(pattern.clone()));
-        }
+    if let Some(folder) = folder {
+        select.and_where(Expr::cust("m.folder_id").eq(folder));
     }
-    binds.push(Value::from(limit));
-    let stmt = Statement::from_sql_and_values(DbBackend::Postgres, sql.as_str(), binds);
-    let rows = db.orm().query_all_raw(stmt).await.map_err(orm_err)?;
-    Ok(rows
-        .iter()
-        .map(|row| SearchHit {
-            message_id: row.try_get::<String>("", "message_id").unwrap_or_default(),
-            rank: 0.0,
+    for token in query.split_whitespace() {
+        select.cond_where(message_contains(db.backend(), token));
+    }
+    select
+        .order_by_expr(Expr::cust("m.date"), Order::Desc)
+        .limit(u64::try_from(limit).unwrap_or(500));
+    let rows = db.orm().query_all(&select).await.map_err(orm_err)?;
+    rows.iter()
+        .map(|row| {
+            Ok(SearchHit {
+                message_id: row.try_get("", "message_id").map_err(orm_err)?,
+                rank: 0.0,
+            })
         })
-        .collect())
+        .collect()
 }
 
 #[cfg(feature = "postgres")]
@@ -942,6 +877,15 @@ mod tests {
             .unwrap();
         assert_eq!(ids.len(), 1, "multi-token CJK query must match");
 
+        for term in ["发%票", "发_票", "发票 不存在"] {
+            assert!(
+                search_message_ids(&db, &user_id, term, None, None, 10)
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+
         // ASCII queries still go through FTS.
         let ids = search_message_ids(&db, &user_id, "quarterly", None, None, 10)
             .await
@@ -967,7 +911,11 @@ mod postgres_live {
             let (db, user_id) = support::setup().await;
             let account_id = support::seed_account(&db, &user_id, "search@example.com").await;
             let folder_id = support::seed_inbox(&db, &account_id).await;
-            let msg = support::message(21, "Xylophone dialect audit", "s@example.com");
+            let msg = support::message(
+                21,
+                "Xylophone dialect audit 六月发票 50%!_",
+                "s@example.com",
+            );
             let external_id = crate::sync::store::imap_message_external_id(&folder_id, msg.uid);
             store::upsert_message(&db, &account_id, &folder_id, &msg)
                 .await
@@ -979,6 +927,25 @@ mod postgres_live {
                 .await
                 .unwrap();
             let expected: Option<String> = sqlx_match_id(&db, &account_id, &external_id).await;
+            let cjk = super::search_message_ids(
+                &db,
+                &user_id,
+                "发票 S@EXAMPLE 50%!_",
+                Some(&account_id),
+                Some(&folder_id),
+                10,
+            )
+            .await
+            .unwrap();
+            assert_eq!(cjk.as_slice(), expected.as_slice());
+            for term in ["发%票", "发_票", "发票 missing"] {
+                assert!(
+                    super::search_message_ids(&db, &user_id, term, Some(&account_id), None, 10)
+                        .await
+                        .unwrap()
+                        .is_empty()
+                );
+            }
             assert!(
                 expected.as_ref().is_some_and(|want| hits.contains(want)),
                 "search must find the seeded message, got {hits:?}"

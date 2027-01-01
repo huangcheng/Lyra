@@ -30,4 +30,4 @@ Destructive confirms (trash, delete account/key) use the shared in-app
 `ConfirmDialogHost` — not `window.confirm`.
 
 Design context: repo-root `PRODUCT.md`, `DESIGN.md`, and
-`docs/superpowers/specs/2026-08-24-lyra-redesign-v2-design.md`.
+`docs/specs/2027-01-01-lyra-visual-identity-spec.md`.

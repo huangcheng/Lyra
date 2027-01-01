@@ -2,7 +2,7 @@
  * Compose dialog for writing new emails.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   ChevronDown,
@@ -24,7 +24,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { t } from '@/i18n';
 import { RecipientsInput } from '@/components/compose/recipients-input';
 import { splitAddresses } from '@/lib/addresses';
-import { RichTextEditor } from '@/components/compose/rich-text-editor';
+import { OrbLoading } from '@/components/ui/orb-state';
 import { api, apiBlob } from '@/lib/api-client';
 import { formatBytes } from '@/lib/attachments';
 import { signatureHtml } from '@/lib/compose-html';
@@ -52,6 +52,11 @@ import {
 } from '@/lib/opengpg-api';
 import { useMailStore } from '@/stores/mail';
 import { useUIStore } from '@/stores/ui';
+
+// Plate and its serializers are only needed while composing rich mail.
+const RichTextEditor = lazy(async () => ({
+  default: (await import('@/components/compose/rich-text-editor')).RichTextEditor,
+}));
 
 interface ComposeForm {
   to: string;
@@ -596,17 +601,17 @@ export function ComposeDialog() {
   const cryptoActive = signMessage || encryptMessage || attachPublicKey;
 
   const iconBtn =
-    'relative flex size-8 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-150 ease-out-quart hover:bg-accent hover:text-foreground active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50';
+    'focus-ring relative flex size-8 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-150 ease-out-quart hover:bg-accent hover:text-foreground active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50';
 
   return (
     <Dialog open={composeOpen} onOpenChange={(open) => !open && handleClose()}>
       <DialogContent
-        className="flex h-[min(720px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden rounded-xl p-0 shadow-2xl sm:max-w-3xl"
+        className="flex h-[min(720px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden rounded-md p-0 shadow-lg sm:max-w-3xl"
         showCloseButton={false}
       >
         {/* Title bar */}
-        <div className="flex h-11 shrink-0 items-center gap-3 border-b border-border/60 pr-2 pl-4">
-          <DialogTitle className="text-[13px] font-medium text-muted-foreground">
+        <div className="flex h-14 shrink-0 items-center gap-3 border-b bg-sidebar pr-2 pl-4">
+          <DialogTitle className="font-display text-lg font-semibold">
             {t(locale, titleKey)}
           </DialogTitle>
           <Button
@@ -677,7 +682,7 @@ export function ComposeDialog() {
             {!showCc ? (
               <button
                 type="button"
-                className="rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="focus-ring rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 onClick={() => setShowCc(true)}
               >
                 {t(locale, 'mail.cc')}
@@ -686,7 +691,7 @@ export function ComposeDialog() {
             {!showBcc ? (
               <button
                 type="button"
-                className="rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="focus-ring rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 onClick={() => setShowBcc(true)}
               >
                 {t(locale, 'mail.bcc')}
@@ -746,23 +751,25 @@ export function ComposeDialog() {
         {/* Body */}
         <div className="flex min-h-0 flex-1 flex-col">
           {richMode ? (
-            <RichTextEditor
-              key={editorKey}
-              className="flex min-h-0 flex-1 flex-col rounded-none border-0"
-              toolbarPosition="bottom"
-              contentClassName="max-h-none min-h-56 flex-1 px-4 py-3"
-              initialHtml={initialHtml}
-              onChange={setEditorHtml}
-              onImageFile={insertImageFile}
-              disabled={sending || seeding}
-              placeholder={t(locale, 'mail.bodyPlaceholder')}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  void handleSend();
-                }
-              }}
-            />
+            <Suspense fallback={<OrbLoading label={t(locale, 'common.loading')} />}>
+              <RichTextEditor
+                key={editorKey}
+                className="flex min-h-0 flex-1 flex-col rounded-none border-0"
+                toolbarPosition="bottom"
+                contentClassName="max-h-none min-h-56 flex-1 px-4 py-3"
+                initialHtml={initialHtml}
+                onChange={setEditorHtml}
+                onImageFile={insertImageFile}
+                disabled={sending || seeding}
+                placeholder={t(locale, 'mail.bodyPlaceholder')}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+              />
+            </Suspense>
           ) : (
             <Textarea
               id="compose-body"
@@ -795,7 +802,7 @@ export function ComposeDialog() {
                 <button
                   type="button"
                   aria-label={t(locale, 'mail.removeAttachment', { name: f.name })}
-                  className="relative flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-accent hover:text-foreground"
+                  className="focus-ring relative flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-accent hover:text-foreground"
                   onClick={() => removeFile(i)}
                 >
                   <X className="size-3" aria-hidden />
@@ -846,7 +853,7 @@ export function ComposeDialog() {
                   disabled={!cryptoAllowed}
                   onClick={toggle}
                   className={cn(
-                    'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-[color,background-color,border-color,transform] duration-150 ease-out-quart active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40',
+                    'focus-ring flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-[color,background-color,border-color,transform] duration-150 ease-out-quart active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40',
                     on
                       ? 'border-foreground/25 bg-foreground/[0.06] text-foreground'
                       : 'border-border/70 text-muted-foreground hover:border-foreground/20 hover:text-foreground',
@@ -903,7 +910,7 @@ export function ComposeDialog() {
         <div className="flex h-14 shrink-0 items-center gap-1.5 border-t border-border/60 px-3">
           <Button
             type="button"
-            className="h-9 rounded-full bg-primary px-4 text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.97]"
+            className="h-9 rounded border-input px-4 text-primary shadow-none hover:bg-accent"
             onClick={() => void handleSend()}
             disabled={sending}
             title={t(locale, 'mail.sendShortcut')}
@@ -945,7 +952,7 @@ export function ComposeDialog() {
             >
               <Paperclip className="size-4" aria-hidden />
               {files.length > 0 ? (
-                <span className="absolute top-0.5 right-0.5 flex size-3.5 items-center justify-center rounded-full bg-foreground text-[9px] font-medium text-background tabular-nums">
+                <span className="absolute top-0.5 right-0.5 flex size-3.5 items-center justify-center rounded-full bg-foreground text-[10px] font-medium text-background tabular-nums">
                   {files.length}
                 </span>
               ) : null}

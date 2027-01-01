@@ -73,7 +73,7 @@ export function TotpEnroll({ onComplete, onCancel }: TotpEnrollProps) {
           <button
             onClick={startEnrollment}
             disabled={loading}
-            className="rounded-md bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            className="focus-ring rounded-md bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {loading ? (
               <InlineOrb state="working" label={t(locale, 'common.loading')} />
@@ -83,7 +83,7 @@ export function TotpEnroll({ onComplete, onCancel }: TotpEnrollProps) {
           </button>
           <button
             onClick={onCancel}
-            className="rounded-md border border-input px-4 py-2 hover:bg-accent"
+            className="focus-ring rounded-md border border-input px-4 py-2 hover:bg-accent"
           >
             {t(locale, 'common.cancel')}
           </button>
@@ -140,7 +140,7 @@ export function TotpEnroll({ onComplete, onCancel }: TotpEnrollProps) {
           <button
             type="submit"
             disabled={loading || code.length !== 6}
-            className="rounded-md bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            className="focus-ring rounded-md bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {loading ? (
               <InlineOrb state="working" label={t(locale, 'common.loading')} />
@@ -151,7 +151,7 @@ export function TotpEnroll({ onComplete, onCancel }: TotpEnrollProps) {
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-input px-4 py-2 hover:bg-accent"
+            className="focus-ring rounded-md border border-input px-4 py-2 hover:bg-accent"
           >
             {t(locale, 'common.cancel')}
           </button>

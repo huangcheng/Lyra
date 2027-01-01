@@ -3,8 +3,7 @@
  *
  * Pure state transitions over conversation keys; the UI store
  * (`stores/ui.ts`) holds the current `{ keys, anchor, focus }` and the
- * components keep `selectedMessageId` synced to the anchor conversation's
- * target message. `visibleKeys` is always the current on-screen
+ * reading pane follows the anchor only in split view. `visibleKeys` is always the current on-screen
  * conversation order (day-group header rows excluded).
  */
 
@@ -102,4 +101,15 @@ export function selectAll(visibleKeys: string[]): ConversationSelection {
 /** The message a conversation opens to: first unread, else the latest. */
 export function targetMessageId(convo: Conversation): string {
   return (convo.messages.find((m) => !m.isRead) ?? convo.latest).id;
+}
+
+/** Checking a conversation in a list-only inbox must never trigger mark-on-open. */
+export function selectionReaderId(
+  conversations: Conversation[],
+  anchor: string | null,
+  showReader: boolean,
+): string | null {
+  if (!showReader || !anchor) return null;
+  const conversation = conversations.find((c) => c.key === anchor);
+  return conversation ? targetMessageId(conversation) : null;
 }

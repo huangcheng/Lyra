@@ -62,7 +62,7 @@ export function RecipientsInput({
           <span className="min-w-0 truncate">{addr}</span>
           <button
             type="button"
-            className="relative flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-accent hover:text-foreground"
+            className="focus-ring relative flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-accent hover:text-foreground"
             aria-label={`Remove ${addr}`}
             onClick={(e) => {
               e.stopPropagation();

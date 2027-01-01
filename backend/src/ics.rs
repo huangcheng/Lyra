@@ -160,25 +160,13 @@ fn parse_one_vevent(blob: &str) -> Option<ParsedIcsEvent> {
 
 fn normalize_ics_dt(raw: &str) -> Option<String> {
     let raw = raw.trim();
-    if raw.len() == 8 && raw.chars().all(|c| c.is_ascii_digit()) {
-        let y: i32 = raw[0..4].parse().ok()?;
-        let m: u32 = raw[4..6].parse().ok()?;
-        let d: u32 = raw[6..8].parse().ok()?;
-        let nd = chrono::NaiveDate::from_ymd_opt(y, m, d)?.and_hms_opt(0, 0, 0)?;
-        return Some(Utc.from_utc_datetime(&nd).to_rfc3339());
+    if raw.len() == 8 && raw.bytes().all(|c| c.is_ascii_digit()) {
+        let date = chrono::NaiveDate::parse_from_str(raw, "%Y%m%d").ok()?;
+        return Some(date.and_hms_opt(0, 0, 0)?.and_utc().to_rfc3339());
     }
-    if raw.len() >= 15 && raw.ends_with('Z') {
-        let digits = raw.trim_end_matches('Z');
-        if digits.len() >= 15 {
-            let y: i32 = digits[0..4].parse().ok()?;
-            let mo: u32 = digits[4..6].parse().ok()?;
-            let d: u32 = digits[6..8].parse().ok()?;
-            let h: u32 = digits[9..11].parse().ok()?;
-            let mi: u32 = digits[11..13].parse().ok()?;
-            let s: u32 = digits[13..15].parse().ok()?;
-            let nd = chrono::NaiveDate::from_ymd_opt(y, mo, d)?.and_hms_opt(h, mi, s)?;
-            return Some(Utc.from_utc_datetime(&nd).to_rfc3339());
-        }
+    if raw.len() == 16 && raw.ends_with('Z') {
+        let dt = chrono::NaiveDateTime::parse_from_str(raw, "%Y%m%dT%H%M%SZ").ok()?;
+        return Some(dt.and_utc().to_rfc3339());
     }
     chrono::DateTime::parse_from_rfc3339(raw)
         .ok()
@@ -190,18 +178,15 @@ pub async fn fetch_ics_body(
     url: &str,
 ) -> Result<(String, Option<String>, Option<String>), SyncError> {
     let url = normalize_ics_url(url).map_err(SyncError::InvalidInput)?;
-    crate::media::validate_outbound_url(&url).await?;
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(30))
-        .user_agent("Lyra/0.1 (ICS subscription)")
-        .build()
-        .map_err(|e| SyncError::Internal(format!("ics client: {e}")))?;
-    let resp = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| SyncError::Internal(format!("ics fetch failed: {e}")))?;
+    let mut resp = crate::media::guarded_get(
+        &url,
+        std::time::Duration::from_secs(30),
+        "Lyra/0.1 (ICS subscription)",
+    )
+    .await?
+    .send()
+    .await
+    .map_err(|e| SyncError::Internal(format!("ics fetch failed: {e}")))?;
     if !resp.status().is_success() {
         return Err(SyncError::Internal(format!(
             "ics fetch HTTP {}",
@@ -218,12 +203,16 @@ pub async fn fetch_ics_body(
         .get(reqwest::header::LAST_MODIFIED)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    let bytes = resp
-        .bytes()
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| SyncError::Internal(format!("ics read: {e}")))?;
-    if bytes.len() as u64 > MAX_ICS_BYTES {
-        return Err(SyncError::InvalidInput("ICS feed too large".into()));
+        .map_err(|_| SyncError::Internal("ics read failed".into()))?
+    {
+        if (bytes.len() + chunk.len()) as u64 > MAX_ICS_BYTES {
+            return Err(SyncError::InvalidInput("ICS feed too large".into()));
+        }
+        bytes.extend_from_slice(&chunk);
     }
     // Some hosts (notably Apple holiday calendars) always gzip the body.
     // Reqwest's `gzip` feature usually decompresses via Content-Encoding; this
@@ -235,9 +224,10 @@ pub async fn fetch_ics_body(
 fn decode_ics_bytes(bytes: &[u8]) -> Result<String, SyncError> {
     let plain = if bytes.starts_with(&[0x1f, 0x8b]) {
         use std::io::Read;
-        let mut decoder = flate2::read::GzDecoder::new(bytes);
+        let decoder = flate2::read::GzDecoder::new(bytes);
         let mut out = Vec::new();
         decoder
+            .take(MAX_ICS_BYTES + 1)
             .read_to_end(&mut out)
             .map_err(|e| SyncError::Internal(format!("ics gzip: {e}")))?;
         if out.len() as u64 > MAX_ICS_BYTES {
@@ -457,6 +447,30 @@ pub async fn refresh_due_subscriptions(db: &DbPool) -> Result<usize, SyncError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_utc_dates_without_slicing_untrusted_text() {
+        let expected = Some("2027-01-01T12:30:00+00:00");
+        assert_eq!(normalize_ics_dt("20270101T123000Z").as_deref(), expected);
+        assert_eq!(
+            normalize_ics_dt("2027-01-01T12:30:00Z").as_deref(),
+            expected
+        );
+        assert_eq!(normalize_ics_dt("202年0101T123000Z"), None);
+    }
+
+    #[test]
+    fn rejects_oversize_gzip_feeds() {
+        use std::io::Write;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder
+            .write_all(&vec![b' '; usize::try_from(MAX_ICS_BYTES).unwrap() + 1])
+            .unwrap();
+        assert!(matches!(
+            decode_ics_bytes(&encoder.finish().unwrap()),
+            Err(SyncError::InvalidInput(_))
+        ));
+    }
 
     #[test]
     fn normalizes_webcal_to_https() {

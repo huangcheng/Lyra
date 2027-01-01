@@ -246,7 +246,7 @@ export function NotificationSettings() {
               <div className="flex items-center gap-2 text-[13px] font-medium">
                 {t(locale, 'settings.install.title')}
                 {standalone ? (
-                  <Badge variant="outline" className="text-[10.5px] font-normal">
+                  <Badge variant="outline" className="text-[11px] font-normal">
                     {t(locale, 'settings.install.installed')}
                   </Badge>
                 ) : null}

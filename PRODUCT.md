@@ -6,7 +6,7 @@ product
 
 ## Users
 
-Self-hosters and privacy-conscious individuals who run Lyra on their own hardware (Docker Compose). Single-user today, multi-user-ready data shape. They connect real mail accounts (Fastmail, Outlook, any IMAP/JMAP provider) and live in the three-pane mail view daily. Bilingual: English and Chinese.
+Self-hosters and privacy-conscious individuals who run Lyra on their own hardware (Docker Compose). Single-user today, multi-user-ready data shape. They connect real mail accounts (Fastmail, Outlook, any IMAP/JMAP provider) and work daily in the full-width inbox or with an optional reading pane. Bilingual: English and Chinese.
 
 ## Product Purpose
 
@@ -14,7 +14,7 @@ Lyra is a self-hosted mail **client** (not a mail server). Prefer JMAP, fall bac
 
 ## Brand Personality
 
-Quiet, precise, crafted. No hype, no decoration without purpose. The brand mark is a postage stamp: a solid ink square with a serif "L". Tagline: "Mail you host yourself."
+Quiet, precise, crafted. No hype, no decoration without purpose. Three vermilion strokes form an L beside the Lyra wordmark. The tagline is “Mail you host yourself.”
 
 ## Anti-references
 
@@ -26,8 +26,8 @@ Quiet, precise, crafted. No hype, no decoration without purpose. The brand mark 
 
 ## Design Principles
 
-- **Color means status.** Amber = unread/today, green = healthy/on, muted red = destructive text. Everything else is cool gray.
-- **Restraint is the brand.** Hairlines instead of shadows; white pill buttons with hairline borders instead of solid fills.
+- **Make status clear.** Use blue for unread mail and active folders, amber for stars, green for sync health and red for destructive actions.
+- **Restraint is the brand.** Separate regions with fine rules. Use simple, lightly outlined buttons for primary actions.
 - **Mail is home.** Dashboard and Settings are standalone destinations sharing one slim-nav shell; neither carries the mail sidebar.
 - **Both themes, both languages.** Every screen ships in light + dark and en + zh; status colors stay constant across themes.
 - **Hide the protocol.** IMAP/JMAP/OAuth complexity surfaces only where the user asks for it (Settings), never in the reading flow.

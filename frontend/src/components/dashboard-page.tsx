@@ -16,7 +16,7 @@ import { Link } from '@tanstack/react-router';
 import { EmptyState } from '@/components/empty-state';
 import { OrbLoading } from '@/components/ui/orb-state';
 import { SlimPageNav } from '@/components/slim-page-nav';
-import { StampLogo } from '@/components/stamp-logo';
+import { LyraWordmark } from '@/components/lyra-wordmark';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { t } from '@/i18n';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -106,9 +106,8 @@ export function DashboardPage() {
           </Link>
           <div className="ml-auto">{rangeTabs}</div>
           <div className="flex w-full items-center gap-2.5">
-            <StampLogo size={24} />
-            <span className="font-brand text-base text-foreground">Lyra</span>
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.8px] text-muted-foreground">
+            <LyraWordmark />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.8px] text-muted-foreground">
               {t(locale, 'dash.section')}
             </span>
           </div>
@@ -269,7 +268,7 @@ function DashboardBody({
         </div>
         <div className="mt-1.5 flex gap-1.5">
           {daily.map((d) => (
-            <div key={d.date} className="flex-1 text-center text-[10px] text-muted-foreground">
+            <div key={d.date} className="flex-1 text-center text-[11px] text-muted-foreground">
               {format(parseISO(d.date), 'EEEEE', { locale: dateLocale })}
             </div>
           ))}
@@ -290,7 +289,7 @@ function DashboardBody({
             <ul className="mt-3 space-y-2.5">
               {stats.topSenders.map((sender) => (
                 <li key={sender.address} className="flex items-center gap-2.5">
-                  <span className="flex size-6 items-center justify-center rounded-md bg-accent text-[10px] font-medium text-muted-foreground">
+                  <span className="flex size-6 items-center justify-center rounded-md bg-accent text-[11px] font-medium text-muted-foreground">
                     {getInitials(sender.name ?? sender.address)}
                   </span>
                   <span className="flex-1 truncate text-[13px]">
@@ -355,7 +354,7 @@ function fillDailySeries(daily: DailyVolume[], days: number): DailyVolume[] {
 function KpiCell({ label, value, sub }: { label: string; value: ReactNode; sub: string }) {
   return (
     <div className="p-4">
-      <p className="text-[10.5px] font-semibold uppercase tracking-[0.8px] text-muted-foreground">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.8px] text-muted-foreground">
         {label}
       </p>
       <p className="mt-1.5 font-display text-2xl font-medium tabular-nums">{value}</p>

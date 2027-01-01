@@ -135,6 +135,7 @@ export type SyncEvent =
       fetched: number;
       total: number;
     }
+  | { type: 'mail_committed'; accountId: string; folderId: string }
   | { type: 'folder_complete'; accountId: string; folderId: string }
   | {
       type: 'incremental_complete';

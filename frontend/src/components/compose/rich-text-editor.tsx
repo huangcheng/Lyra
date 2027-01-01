@@ -278,7 +278,7 @@ function Toolbar({
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => toggleMark(BoldPlugin.key)}
-        aria-label="Bold"
+        aria-label={t(locale, 'mail.bold')}
       >
         <Bold className="size-3.5" />
       </Button>
@@ -290,7 +290,7 @@ function Toolbar({
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => toggleMark(ItalicPlugin.key)}
-        aria-label="Italic"
+        aria-label={t(locale, 'mail.italic')}
       >
         <Italic className="size-3.5" />
       </Button>
@@ -302,7 +302,7 @@ function Toolbar({
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => toggleMark(UnderlinePlugin.key)}
-        aria-label="Underline"
+        aria-label={t(locale, 'mail.underline')}
       >
         <Underline className="size-3.5" />
       </Button>
@@ -314,7 +314,7 @@ function Toolbar({
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => toggleMark(StrikethroughPlugin.key)}
-        aria-label="Strikethrough"
+        aria-label={t(locale, 'mail.strikethrough')}
       >
         <Strikethrough className="size-3.5" />
       </Button>
@@ -330,7 +330,7 @@ function Toolbar({
           toggleList(editor, { listStyleType: UL_STYLE });
           focus();
         }}
-        aria-label="Bullet list"
+        aria-label={t(locale, 'mail.bulletList')}
       >
         <List className="size-3.5" />
       </Button>
@@ -345,7 +345,7 @@ function Toolbar({
           toggleList(editor, { listStyleType: OL_STYLE });
           focus();
         }}
-        aria-label="Numbered list"
+        aria-label={t(locale, 'mail.numberedList')}
       >
         <ListOrdered className="size-3.5" />
       </Button>
@@ -357,7 +357,7 @@ function Toolbar({
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={toggleBlockquote}
-        aria-label="Blockquote"
+        aria-label={t(locale, 'mail.blockquote')}
       >
         <Quote className="size-3.5" />
       </Button>
@@ -370,7 +370,7 @@ function Toolbar({
         disabled={disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={toggleLink}
-        aria-label="Link"
+        aria-label={t(locale, 'mail.link')}
       >
         <Link2 className="size-3.5" />
       </Button>

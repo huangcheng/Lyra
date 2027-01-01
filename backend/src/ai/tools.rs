@@ -175,7 +175,7 @@ async fn search_mail(db: &DbPool, user_id: &str, args: &Value) -> String {
                 json!({ "results": hits }).to_string()
             }
         }
-        Err(e) => json!({ "error": e.to_string() }).to_string(),
+        Err(_) => json!({ "error": "mail data unavailable" }).to_string(),
     }
 }
 
@@ -207,13 +207,25 @@ async fn read_mail(db: &DbPool, user_id: &str, args: &Value) -> String {
 async fn list_folders(db: &DbPool, user_id: &str) -> String {
     match crate::sync::queries::ai_list_folders(db, user_id).await {
         Ok(folders) => json!({ "folders": folders }).to_string(),
-        Err(e) => json!({ "error": e.to_string() }).to_string(),
+        Err(_) => json!({ "error": "mail data unavailable" }).to_string(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn database_failures_stay_out_of_model_context() {
+        // No migrations: both queries fail with internal database details.
+        let storage = crate::storage::Storage::new("sqlite::memory:")
+            .await
+            .unwrap();
+        for name in ["search_mail", "list_folders"] {
+            let (out, _) = execute_tool(storage.pool(), "u1", name, r#"{"query":"sample"}"#).await;
+            assert_eq!(out, json!({"error":"mail data unavailable"}).to_string());
+        }
+    }
 
     #[tokio::test]
     async fn short_queries_return_an_error_payload() {

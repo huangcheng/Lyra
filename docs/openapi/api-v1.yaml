@@ -30,7 +30,7 @@ tags:
   - name: settings
     description: Privacy and OpenGPG preferences
   - name: oauth
-    description: Microsoft mail OAuth (Outlook)
+    description: Microsoft (Outlook) and Yandex mail OAuth
   - name: pim
     description: CardDAV contacts and CalDAV calendars
   - name: media
@@ -92,7 +92,7 @@ paths:
             schema:
               $ref: "#/components/schemas/BootstrapRequest"
       responses:
-        "200":
+        "201":
           description: Session token and user
           content:
             application/json:
@@ -517,7 +517,12 @@ paths:
             example: text/event-stream
       responses:
         "200":
-          description: Server-Sent Events stream
+          description: >-
+            Server-Sent Events with JSON data containing type and accountId.
+            sync_started and sync_complete mark account boundaries. mail_committed
+            includes folderId and signals newly stored messages before the entire
+            sync completes. sync_error includes an error string. Refresh cached
+            views after reconnecting because the stream does not replay events.
           content:
             text/event-stream:
               schema:
@@ -532,7 +537,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [inbox, sent, drafts, trash, archive, spam, snoozed]
+            enum: [inbox, sent, drafts, trash, archive, spam]
         - name: accountId
           in: query
           schema:
@@ -542,17 +547,9 @@ paths:
           description: When true, only messages with the local starred/flagged flag (Favorites Starred view)
           schema:
             type: boolean
-        - name: limit
-          in: query
-          schema:
-            type: integer
-        - name: offset
-          in: query
-          schema:
-            type: integer
       responses:
         "200":
-          description: Message list page
+          description: Up to 500 messages, newest first. Body fields are null until fetched by ID.
 
   /api/v1/messages/search:
     get:
@@ -564,9 +561,19 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 2
+        - name: accountId
+          in: query
+          schema: { type: string }
+        - name: folderId
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 100, minimum: 1, maximum: 500 }
       responses:
         "200":
-          description: Search hits
+          description: Search hits with snippets. Fetch message bodies by ID.
 
   /api/v1/messages/starred-count:
     get:
@@ -661,6 +668,11 @@ paths:
     get:
       tags: [messages]
       summary: Get one message (body fetched lazily when missing)
+      parameters:
+        - name: remote_content
+          in: query
+          description: Permit remote images for this view. Proxy settings still apply.
+          schema: { type: string, enum: [allow] }
       responses:
         "200":
           description: >
@@ -671,6 +683,15 @@ paths:
               schema:
                 type: object
                 properties:
+                  remoteImagePolicy:
+                    type: string
+                    enum: [block, proxy, direct]
+                    description: >
+                      Effective permission for HTML images, including CSS. Default to
+                      block when absent. Proxy permits local proxy URLs only.
+                  remoteContentBlocked:
+                    type: boolean
+                    description: True when remote image tags were replaced with placeholders.
                   mailer:
                     type: string
                     nullable: true
@@ -730,13 +751,18 @@ paths:
           $ref: "#/components/responses/Error"
     patch:
       tags: [messages]
-      summary: Update read/starred flags
+      summary: Update read/starred flags or labels
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
               properties:
+                labels:
+                  type: array
+                  items: { type: string }
+                  description: Replace local labels. An empty array clears them.
                 isRead:
                   type: boolean
                 isStarred:
@@ -1018,24 +1044,10 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
 
-  /api/v1/accounts:
-    get:
-      tags: [accounts]
-      summary: List mail accounts
-      responses:
-        "200":
-          description: >
-            Accounts now include a nullable `signature` (compose signature,
-            plain text or simple HTML); PATCH /accounts/{id} accepts `signature`.
   /api/v1/folders:
     get:
       tags: [folders]
       summary: List folders
-      parameters:
-        - name: accountId
-          in: query
-          schema:
-            type: string
       responses:
         "200":
           description: Folder list
@@ -1051,14 +1063,24 @@ paths:
           schema:
             type: string
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              description: Set a role or clear the override. Clearing takes precedence.
+              anyOf:
+                - required: [roleOverride]
+                - required: [clearRoleOverride]
+                  properties:
+                    clearRoleOverride: { const: true }
               properties:
-                role:
+                roleOverride:
                   type: string
-                  nullable: true
+                  enum: [inbox, sent, drafts, trash, spam, archive]
+                clearRoleOverride:
+                  type: boolean
+                  default: false
       responses:
         "200":
           description: Updated folder
@@ -1075,7 +1097,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Message list
+          description: Message list with snippets. Fetch message bodies by ID.
         "404":
           description: Folder not found or not owned by user
           content:
@@ -1084,6 +1106,31 @@ paths:
                 $ref: "#/components/schemas/ApiError"
 
   /api/v1/contacts:
+    post:
+      tags: [pim]
+      summary: Create a contact in the account's first synced CardDAV address book
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountId, displayName]
+              properties:
+                accountId: { type: string }
+                displayName: { type: string, minLength: 1 }
+                email: { type: string }
+                phone: { type: string }
+                organisation: { type: string }
+      responses:
+        "200":
+          description: Created contact
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+        "400":
+          $ref: "#/components/responses/Error"
     get:
       tags: [pim]
       summary: List contacts (CardDAV-synced address book)
@@ -1146,6 +1193,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+
+  /api/v1/accounts/{account_id}/pim/discover:
+    post:
+      tags: [pim]
+      summary: Discover CardDAV and CalDAV homesets and save them when both are found
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Discovery result. An empty URL means the homeset was unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, carddavUrl, caldavUrl]
+                properties:
+                  status: { type: string, const: ok }
+                  carddavUrl: { type: string }
+                  caldavUrl: { type: string }
+        "404":
+          $ref: "#/components/responses/Error"
 
   /api/v1/accounts/{account_id}/contacts/sync:
     get:
@@ -1223,6 +1294,39 @@ paths:
                 $ref: "#/components/schemas/ApiError"
 
   /api/v1/calendars/{id}/events:
+    post:
+      tags: [pim]
+      summary: Create an event in a writable CalDAV calendar
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [summary, dtstart, isAllDay]
+              properties:
+                summary: { type: string }
+                dtstart:
+                  type: string
+                  description: RFC 3339 timestamp or YYYY-MM-DD for all-day events
+                dtend: { type: [string, "null"] }
+                isAllDay: { type: boolean }
+                location: { type: [string, "null"] }
+                description: { type: [string, "null"] }
+      responses:
+        "200":
+          description: Created event
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarEvent"
+        "404":
+          $ref: "#/components/responses/Error"
     get:
       tags: [pim]
       summary: List events of a calendar (ordered by start)
@@ -2145,7 +2249,7 @@ paths:
         "400":
           description: Unknown provider, or the active provider lacks a site key/secret
 
-  /api/v1/proxy/{*target}:
+  /api/v1/proxy/{target}:
     get:
       tags: [media]
       summary: Remote-image proxy (anti-tracking)
@@ -3067,6 +3171,9 @@ components:
           type: boolean
         syncEnabled:
           type: boolean
+        signature:
+          type: [string, "null"]
+          description: Compose signature in plain text or simple HTML
         hasPimCredential:
           type: boolean
           description: True when an encrypted PIM/app password is stored (secret never returned)
@@ -3092,6 +3199,8 @@ components:
     UpdateAccountRequest:
       type: object
       properties:
+        signature:
+          type: string
         displayName:
           type: string
         password:

@@ -1,11 +1,13 @@
-import { StampLogo } from '@/components/stamp-logo';
-import { cn } from '@/lib/utils';
+import { LyraMark } from '@/components/lyra-mark';
 
-export function LyraWordmark({ className }: { className?: string }) {
+export function LyraWordmark({ large = false }: { large?: boolean }) {
   return (
-    <span className={cn('inline-flex items-center gap-2 select-none', className)}>
-      <StampLogo size={20} />
-      <span className="font-brand text-[15px] leading-none text-foreground">Lyra</span>
+    <span
+      className="inline-flex items-center gap-[0.28em] font-display font-bold leading-none tracking-[-0.035em] text-foreground select-none"
+      style={{ fontSize: large ? 32 : 24 }}
+    >
+      <LyraMark size={large ? 36 : 28} />
+      Lyra
     </span>
   );
 }

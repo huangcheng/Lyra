@@ -31,7 +31,7 @@ export function DkimStatus({ dkim, locale }: { dkim: DkimInfo; locale: Supported
         <button
           type="button"
           className={cn(
-            'flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-accent/60',
+            'focus-ring flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-accent/60',
             dkim.status === 'pass' && 'text-green-700 dark:text-green-400',
             dkim.status === 'fail' && 'text-destructive',
             (dkim.status === 'none' || dkim.status === 'temperror') && 'text-muted-foreground',

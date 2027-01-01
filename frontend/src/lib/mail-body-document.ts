@@ -7,12 +7,15 @@
  * canvas unless the sender ships their own dark media queries.
  */
 
+import type { ApiMessage } from './mail-api';
+
 const SHEET_CSS = `
   html, body { margin: 0; padding: 0; }
   body {
     background: #ffffff;
     color: #18181b;
-    font-size: 14px;
+    font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
     line-height: 1.55;
     overflow-wrap: break-word;
     word-wrap: break-word;
@@ -30,9 +33,18 @@ const SHEET_CSS = `
 `;
 
 /** Wrap sanitized body markup in the sheet document. */
-export function buildMailBodyDocument(html: string): string {
+export function buildMailBodyDocument(
+  html: string,
+  policy: ApiMessage['remoteImagePolicy'] = 'block',
+): string {
+  // Place the policy before any sender markup. Rewriting img tags alone
+  // cannot govern CSS backgrounds, srcset or remote stylesheets.
+  const sources =
+    policy === 'direct' ? " 'self' https: http:" : policy === 'proxy' ? " 'self'" : '';
+  const csp = `default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:${sources}; font-src data:; form-action 'none'; base-uri 'none'`;
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
+    `<meta http-equiv="Content-Security-Policy" content="${csp}">` +
     '<base target="_blank">' +
     `<style>${SHEET_CSS}</style>` +
     '</head><body>' +

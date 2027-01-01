@@ -6,18 +6,16 @@
 #![allow(clippy::missing_errors_doc)]
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use sea_orm::sea_query::Query;
 use sea_orm::{ColumnTrait, ConnectionTrait};
-use tokio::sync::Mutex;
 
 use crate::entities::{jobs, mail_account};
 use crate::jobs::{JobPayload, enqueue};
 use crate::storage::DbPool;
 
-const BASE_POLL_SECS: u64 = 300;
+pub(crate) const BASE_POLL_SECS: u64 = 60;
 const MAX_BACKOFF_SECS: u64 = 3600;
 
 /// Per-account poll delay. Doubles on failure up to 1 hour; resets on success.
@@ -68,7 +66,7 @@ impl Backoff {
     }
 
     /// Apply a terminal job outcome once per job id.
-    fn observe_outcome(&mut self, account_id: &str, job_id: &str, status: &str) {
+    fn observe_outcome(&mut self, account_id: &str, job_id: &str, status: &str, tick: Instant) {
         if self
             .applied_job
             .get(account_id)
@@ -81,14 +79,13 @@ impl Backoff {
         match status {
             "failed" => {
                 self.fail(account_id);
-                // Stretch the next poll using the new (doubled) delay.
-                let d = self.delay(account_id);
-                self.next_due
-                    .insert(account_id.to_string(), Instant::now() + d);
+                let delay = self.delay(account_id);
+                self.next_due.insert(account_id.to_string(), tick + delay);
             }
-            "completed" => {
-                // Reset delay only; keep existing next_due from mark_enqueued.
+            // A successful push/manual retry also cancels a previous cooldown.
+            "completed" if self.delays.contains_key(account_id) => {
                 self.ok(account_id);
+                self.next_due.remove(account_id);
             }
             _ => {}
         }
@@ -101,10 +98,9 @@ impl Backoff {
         }
     }
 
-    fn mark_enqueued(&mut self, account_id: &str) {
+    fn mark_enqueued(&mut self, account_id: &str, tick: Instant) {
         let d = self.delay(account_id);
-        self.next_due
-            .insert(account_id.to_string(), Instant::now() + d);
+        self.next_due.insert(account_id.to_string(), tick + d);
     }
 }
 
@@ -141,17 +137,20 @@ fn row_id(row: &sea_orm::QueryResult, col: &str) -> Result<String, sqlx::Error> 
 /// One poll pass: enqueue `SyncAccount` for due active accounts not already queued.
 ///
 /// Returns how many jobs were enqueued.
-pub async fn poll_tick(db: &DbPool, backoff: &mut Backoff) -> Result<usize, sqlx::Error> {
+async fn poll_tick(
+    db: &DbPool,
+    backoff: &mut Backoff,
+    tick: Instant,
+) -> Result<usize, sqlx::Error> {
     let accounts = list_active_accounts(db).await?;
-    let now = Instant::now();
     let run_at = chrono::Utc::now().to_rfc3339();
     let mut enqueued = 0usize;
 
     for account in accounts {
         if let Some((job_id, status)) = latest_terminal_sync(db, &account.id).await? {
-            backoff.observe_outcome(&account.id, &job_id, &status);
+            backoff.observe_outcome(&account.id, &job_id, &status, tick);
         }
-        if !backoff.is_due(&account.id, now) {
+        if !backoff.is_due(&account.id, tick) {
             continue;
         }
         if has_pending_or_running_sync(db, &account.id).await? {
@@ -166,7 +165,7 @@ pub async fn poll_tick(db: &DbPool, backoff: &mut Backoff) -> Result<usize, sqlx
             &run_at,
         )
         .await?;
-        backoff.mark_enqueued(&account.id);
+        backoff.mark_enqueued(&account.id, tick);
         enqueued += 1;
     }
 
@@ -198,13 +197,42 @@ pub async fn pending_or_running_sync_job_id(
     db: &DbPool,
     account_id: &str,
 ) -> Result<Option<String>, sqlx::Error> {
+    sync_job_id(db, account_id, &["pending", "running"]).await
+}
+
+/// Push can arrive after the running job has read INBOX. Keep one queued
+/// follow-up behind that job. Workers serialize syncs per account.
+pub(crate) async fn enqueue_push_sync(
+    db: &DbPool,
+    account_id: &str,
+    user_id: &str,
+) -> Result<(), sqlx::Error> {
+    if sync_job_id(db, account_id, &["pending"]).await?.is_none() {
+        enqueue(
+            db,
+            &JobPayload::SyncAccount {
+                account_id: account_id.to_owned(),
+                user_id: user_id.to_owned(),
+            },
+            &chrono::Utc::now().to_rfc3339(),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn sync_job_id(
+    db: &DbPool,
+    account_id: &str,
+    statuses: &[&str],
+) -> Result<Option<String>, sqlx::Error> {
     // Column-select with text decoding: the jobs table keeps TEXT timestamp
     // columns on Postgres (0004), which the typed entity cannot decode there.
     let mut stmt = sea_orm::sea_query::Query::select();
     stmt.columns([jobs::Column::Id, jobs::Column::Payload])
         .from(jobs::Entity)
         .and_where(jobs::Column::Kind.eq("sync_account"))
-        .and_where(jobs::Column::Status.is_in(["pending", "running"]))
+        .and_where(jobs::Column::Status.is_in(statuses.iter().copied()))
         .order_by(jobs::Column::RunAt, sea_orm::sea_query::Order::Asc)
         .order_by(jobs::Column::CreatedAt, sea_orm::sea_query::Order::Asc);
     let rows = db.orm().query_all(&stmt).await.map_err(orm_err)?;
@@ -280,14 +308,17 @@ pub(crate) async fn latest_terminal_sync(
 /// Start the background poll loop. First tick runs immediately (no initial wait).
 pub fn start_scheduler(db: DbPool, poll_secs: u64) {
     let secs = poll_secs.max(1);
+    let mail_db = db.clone();
     tokio::spawn(async move {
-        let backoff = Arc::new(Mutex::new(Backoff::with_base_secs(secs)));
+        let mut backoff = Backoff::with_base_secs(secs);
         let mut interval = tokio::time::interval(Duration::from_secs(secs));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         // First tick completes immediately — do not wait poll_secs at startup.
         loop {
-            interval.tick().await;
-            let mut guard = backoff.lock().await;
-            match poll_tick(&db, &mut guard).await {
+            // Compare scheduled instants, not wall time after each DB roundtrip.
+            // Even a few ms of query latency used to skip the next full interval.
+            let tick = interval.tick().await.into_std();
+            match poll_tick(&mail_db, &mut backoff, tick).await {
                 Ok(n) if n > 0 => {
                     tracing::debug!(enqueued = n, "scheduler poll enqueued sync jobs");
                 }
@@ -296,6 +327,15 @@ pub fn start_scheduler(db: DbPool, poll_secs: u64) {
                     tracing::error!(%error, "scheduler poll failed");
                 }
             }
+        }
+    });
+
+    // A slow calendar host must not stall mail scheduling.
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(secs));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
             match crate::ics::refresh_due_subscriptions(&db).await {
                 Ok(n) if n > 0 => {
                     tracing::debug!(refreshed = n, "ICS subscriptions refreshed");
@@ -389,7 +429,9 @@ mod tests {
         .unwrap();
 
         let mut backoff = Backoff::default();
-        let enqueued = poll_tick(&pool, &mut backoff).await.unwrap();
+        let enqueued = poll_tick(&pool, &mut backoff, Instant::now())
+            .await
+            .unwrap();
         assert_eq!(
             enqueued, 0,
             "must not enqueue another sync while one is pending/running"
@@ -405,24 +447,61 @@ mod tests {
     }
 
     #[tokio::test]
-    #[allow(clippy::duration_suboptimal_units)] // brief specifies from_secs(300/600)
     async fn backoff_doubles_after_failures() {
         let mut b = Backoff::default();
-        assert_eq!(b.delay("a"), Duration::from_secs(300));
-        b.fail("a");
-        assert_eq!(b.delay("a"), Duration::from_secs(600));
-        b.ok("a");
-        assert_eq!(b.delay("a"), Duration::from_secs(300));
-    }
-
-    #[test]
-    fn backoff_base_follows_configured_poll_secs() {
-        let mut b = Backoff::with_base_secs(60);
         assert_eq!(b.delay("a"), Duration::from_mins(1));
         b.fail("a");
         assert_eq!(b.delay("a"), Duration::from_mins(2));
         b.ok("a");
         assert_eq!(b.delay("a"), Duration::from_mins(1));
+    }
+
+    #[test]
+    fn backoff_base_follows_configured_poll_secs() {
+        let mut b = Backoff::with_base_secs(17);
+        assert_eq!(b.delay("a"), Duration::from_secs(17));
+        b.fail("a");
+        assert_eq!(b.delay("a"), Duration::from_secs(34));
+        b.ok("a");
+        assert_eq!(b.delay("a"), Duration::from_secs(17));
+    }
+
+    #[tokio::test]
+    async fn poll_is_due_on_the_next_scheduled_tick() {
+        let db = test_pool().await;
+        seed_active_account(&db).await;
+        let mut backoff = Backoff::with_base_secs(17);
+        let start = Instant::now();
+        assert_eq!(poll_tick(&db, &mut backoff, start).await.unwrap(), 1);
+        sqlx::query("UPDATE jobs SET status='completed'")
+            .execute(sqlite_pool(&db))
+            .await
+            .unwrap();
+        assert_eq!(
+            poll_tick(&db, &mut backoff, start + Duration::from_secs(17))
+                .await
+                .unwrap(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn push_coalesces_behind_running_job() {
+        let db = test_pool().await;
+        let (user, account) = seed_active_account(&db).await;
+        enqueue_push_sync(&db, &account, &user).await.unwrap();
+        sqlx::query("UPDATE jobs SET status='running'")
+            .execute(sqlite_pool(&db))
+            .await
+            .unwrap();
+        for _ in 0..3 {
+            enqueue_push_sync(&db, &account, &user).await.unwrap();
+        }
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE status='pending'")
+            .fetch_one(sqlite_pool(&db))
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
     }
 
     #[tokio::test]
@@ -431,7 +510,9 @@ mod tests {
         let (user_id, account_id) = seed_active_account(&pool).await;
 
         let mut backoff = Backoff::default();
-        let enqueued = poll_tick(&pool, &mut backoff).await.unwrap();
+        let enqueued = poll_tick(&pool, &mut backoff, Instant::now())
+            .await
+            .unwrap();
         assert_eq!(enqueued, 1);
 
         let row = sqlx::query_as::<_, (String, String)>(

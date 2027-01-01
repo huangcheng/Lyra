@@ -88,7 +88,7 @@ export function CommandPaletteRoot() {
                 }
                 return {
                   id: raw.id,
-                  subject: raw.subject || '—',
+                  subject: raw.subject || t(locale, 'mail.noSubject'),
                   from,
                   query: q,
                   raw,

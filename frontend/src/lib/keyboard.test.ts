@@ -11,6 +11,14 @@ const INPUT = Object.assign(document.createElement('input'), {});
 const BODY = document.createElement('div');
 
 describe('isEditableTarget', () => {
+  it('keeps selection shortcuts active when a mailbox checkbox has focus', () => {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    expect(matchMailListShortcut({ key: 'Escape' }, box)).toBe('back');
+    expect(
+      matchMailSelectionShortcut({ key: 'a', metaKey: true, ctrlKey: false, shiftKey: false }, box),
+    ).toBe('select-all');
+  });
   it('recognises inputs and contenteditable, ignores plain elements', () => {
     expect(isEditableTarget(INPUT)).toBe(true);
     expect(isEditableTarget(BODY)).toBe(false);

@@ -5,7 +5,8 @@
  * Reply/Reply All/Forward (and Edit draft) target the latest message only.
  */
 
-import { addDays, addHours, format, nextSaturday } from 'date-fns';
+import { formatMailDate } from '@/lib/utils';
+import { addDays, addHours, nextSaturday } from 'date-fns';
 import {
   Archive,
   ArchiveX,
@@ -358,7 +359,7 @@ export function ConversationContextMenu({
               >
                 {t(locale, opt.key)}
                 <span className="ml-auto text-xs text-muted-foreground">
-                  {format(opt.until, 'h:mm a')}
+                  {formatMailDate(opt.until, locale, 'time')}
                 </span>
               </ContextMenuItem>
             ))}

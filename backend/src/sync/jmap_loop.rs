@@ -13,7 +13,7 @@ use super::store::{
     persist_jmap_folder_batch, save_jmap_email_state, upsert_jmap_folder,
 };
 use super::types::{SyncError, SyncResponse};
-use crate::protocol::SyncOutcome;
+use crate::protocol::{SyncCtx, SyncOutcome};
 use crate::storage::DbPool;
 
 /// `Email/query`/`Email/get` page size (kept small so one response stays bounded).
@@ -25,12 +25,12 @@ const JMAP_TRANSIENT_ATTEMPTS: u32 = 3;
 /// Load a JMAP account and run the JMAP fetch loop.
 ///
 /// JMAP-then-IMAP fallback stays inside this plugin path, not core dispatch.
-#[tracing::instrument(name = "lyra.sync.jmap", skip_all, fields(account_id = account_id))]
+#[tracing::instrument(name = "lyra.sync.jmap", skip_all, fields(account_id = %ctx.account_id))]
 pub(crate) async fn jmap_sync_account(
     db: &DbPool,
-    user_id: &str,
-    account_id: &str,
+    ctx: &SyncCtx,
 ) -> Result<SyncOutcome, SyncError> {
+    let (user_id, account_id) = (ctx.user_id.as_str(), ctx.account_id.as_str());
     let Ok(dek) = crate::auth::AuthState::get_user_dek(db, user_id).await else {
         return Err(super::recovery::fail_credential_decrypt(db, account_id).await);
     };
@@ -54,7 +54,7 @@ pub(crate) async fn jmap_sync_account(
                     Ok(data_dir) => {
                         run_jmap_sync(
                             db,
-                            account_id,
+                            ctx,
                             base_url,
                             &email_address,
                             &secret,
@@ -100,14 +100,14 @@ pub(crate) async fn jmap_sync_account(
                 else {
                     return Err(super::recovery::fail_credential_decrypt(db, account_id).await);
                 };
-                run_imap_sync(db, account_id, &row, &password, false).await?
+                run_imap_sync(db, ctx, &row, &password, false).await?
             }
         }
     } else {
         let Ok(password) = crate::imap::decrypt_account_password(&credential_json, &dek) else {
             return Err(super::recovery::fail_credential_decrypt(db, account_id).await);
         };
-        run_imap_sync(db, account_id, &row, &password, false).await?
+        run_imap_sync(db, ctx, &row, &password, false).await?
     };
     Ok(outcome_from_response(&result))
 }
@@ -122,19 +122,21 @@ pub(crate) async fn jmap_sync_account(
 #[allow(clippy::too_many_lines)]
 pub(crate) async fn run_jmap_sync(
     db: &DbPool,
-    account_id: &str,
+    ctx: &SyncCtx,
     jmap_base_url: &str,
     email: &str,
     secret: &str,
     auth_type: &str,
     data_dir: &Path,
 ) -> Result<SyncResponse, SyncError> {
+    let account_id = ctx.account_id.as_str();
     let seam =
         JmapSeam::connect_for_account(account_id, jmap_base_url, email, secret, auth_type).await?;
     seam.refresh_if_stale().await?;
 
     // 1. Mailboxes.
-    let mailboxes = seam.list_mailboxes().await?;
+    let mut mailboxes = seam.list_mailboxes().await?;
+    mailboxes.sort_by_key(|mb| mb.role.as_deref() != Some("inbox"));
     let mut folders_synced = 0;
     for mb in &mailboxes {
         upsert_jmap_folder(db, account_id, mb).await?;
@@ -181,7 +183,7 @@ pub(crate) async fn run_jmap_sync(
                     new_email_state = changes.new_state;
                     let (n, u) = refetch_updated_emails(
                         db,
-                        account_id,
+                        ctx,
                         &seam,
                         &changes.updated_ids,
                         &mut refetched,
@@ -222,7 +224,7 @@ pub(crate) async fn run_jmap_sync(
         let Some(state) = since_state else {
             let (n, u) = full_folder_query(
                 db,
-                account_id,
+                ctx,
                 &folder_id,
                 &mb.id,
                 &seam,
@@ -243,7 +245,7 @@ pub(crate) async fn run_jmap_sync(
                     // Advance the cursor even with no additions.
                     persist_and_download(
                         db,
-                        account_id,
+                        ctx,
                         &folder_id,
                         &[],
                         changes.new_query_state.as_deref(),
@@ -263,7 +265,7 @@ pub(crate) async fn run_jmap_sync(
                     // The queryState cursor commits only with the LAST chunk.
                     let (n, u) = persist_and_download(
                         db,
-                        account_id,
+                        ctx,
                         &folder_id,
                         &emails,
                         if last {
@@ -288,7 +290,7 @@ pub(crate) async fn run_jmap_sync(
                 clear_jmap_cursor(db, account_id, &folder_id).await?;
                 let (n, u) = full_folder_query(
                     db,
-                    account_id,
+                    ctx,
                     &folder_id,
                     &mb.id,
                     &seam,
@@ -338,7 +340,7 @@ pub(crate) async fn run_jmap_sync(
 #[allow(clippy::too_many_arguments)]
 async fn full_folder_query(
     db: &DbPool,
-    account_id: &str,
+    ctx: &SyncCtx,
     folder_id: &str,
     mailbox_id: &str,
     seam: &JmapSeam,
@@ -365,7 +367,7 @@ async fn full_folder_query(
         };
         let (n, u) = persist_and_download(
             db,
-            account_id,
+            ctx,
             folder_id,
             &page.emails,
             commit_state,
@@ -409,12 +411,13 @@ async fn seed_email_state(
 /// mailbox changes reach local rows between full queries.
 async fn refetch_updated_emails(
     db: &DbPool,
-    account_id: &str,
+    ctx: &SyncCtx,
     seam: &JmapSeam,
     updated_ids: &[String],
     refetched: &mut HashSet<String>,
     data_dir: &Path,
 ) -> Result<(usize, usize), SyncError> {
+    let account_id = ctx.account_id.as_str();
     let mut new = 0usize;
     let mut updated = 0usize;
     for chunk in updated_ids.chunks(QUERY_PAGE) {
@@ -428,8 +431,7 @@ async fn refetch_updated_emails(
         }
         for (folder_id, group) in by_folder {
             let (n, u) =
-                persist_and_download(db, account_id, &folder_id, &group, None, seam, data_dir)
-                    .await?;
+                persist_and_download(db, ctx, &folder_id, &group, None, seam, data_dir).await?;
             new += n;
             updated += u;
         }
@@ -444,15 +446,17 @@ const MAX_ATTACHMENT_DOWNLOAD_BYTES: u64 = 25 * 1024 * 1024;
 /// (blob bytes land in the content-addressed store under `data_dir`).
 async fn persist_and_download(
     db: &DbPool,
-    account_id: &str,
+    ctx: &SyncCtx,
     folder_id: &str,
     emails: &[JmapEmail],
     query_state: Option<&str>,
     seam: &JmapSeam,
     data_dir: &Path,
 ) -> Result<(usize, usize), SyncError> {
+    let account_id = ctx.account_id.as_str();
     let (new, updated, persisted) =
         persist_jmap_folder_batch(db, account_id, folder_id, emails, query_state).await?;
+    ctx.mail_committed(folder_id, new);
     // `persisted` is in the same order as `emails` (zip pairs them exactly).
     for (email, persisted) in emails.iter().zip(persisted.iter()) {
         if !persisted.was_new || email.attachments_meta.is_empty() {

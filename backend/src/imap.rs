@@ -438,23 +438,14 @@ impl ImapClient {
         Ok(())
     }
 
-    /// Fetch message UIDs optionally after a given UID.
-    ///
-    /// Uses UID SEARCH to find messages.
-    pub async fn search_uids(&mut self, after_uid: Option<u32>) -> Result<Vec<u32>, ImapError> {
+    /// Fetch the complete UID set for reconciliation. A bare range in
+    /// UID SEARCH matches sequence numbers, which shift after expunges.
+    pub async fn mailbox_uids(&mut self) -> Result<std::collections::HashSet<u32>, ImapError> {
         timed(COMMAND_TIMEOUT, async {
-            let query = match after_uid {
-                Some(uid) => format!("{}:*", uid + 1),
-                None => "1:*".to_string(),
-            };
-
-            let uids = self
-                .session
-                .uid_search(&query)
+            self.session
+                .uid_search("ALL")
                 .await
-                .map_err(ImapError::Imap)?;
-
-            Ok(uids.into_iter().collect())
+                .map_err(ImapError::Imap)
         })
         .await
     }

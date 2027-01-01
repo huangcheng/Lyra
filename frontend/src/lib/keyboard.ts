@@ -15,6 +15,7 @@ export type GlobalShortcut =
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || !(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
+  if (target instanceof HTMLInputElement && target.type === 'checkbox') return false;
   return Boolean(
     tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable,
   );

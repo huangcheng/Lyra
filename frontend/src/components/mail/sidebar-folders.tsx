@@ -113,7 +113,7 @@ const ROLE_ICONS: Record<StandardFolderRole, LucideIcon> = {
 };
 
 /** Unified rows after All Inboxes + Starred (Apple Mail Favorites shape). */
-const UNIFIED_ROLE_TAIL: StandardFolderRole[] = ['drafts', 'sent'];
+const UNIFIED_ROLE_TAIL: StandardFolderRole[] = ['drafts', 'sent', 'archive', 'spam', 'trash'];
 
 function unifiedRowLabel(locale: SupportedLocale, role: StandardFolderRole): string {
   // Under the Unified section tag, rows use short names (Inbox / Drafts / Sent).
@@ -122,7 +122,7 @@ function unifiedRowLabel(locale: SupportedLocale, role: StandardFolderRole): str
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <div className="px-2.5 pb-1 pt-3.5 text-[10.5px] font-semibold uppercase tracking-[0.8px] text-muted-foreground">
+    <div className="px-2.5 pb-2 pt-4 text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
       {children}
     </div>
   );
@@ -131,7 +131,7 @@ function SectionLabel({ children }: { children: string }) {
 function UnreadCount({ count }: { count: number }) {
   // Always reserve the badge slot so 0↔N count flips don't shift the row.
   return (
-    <span className="ml-auto min-w-[1.25rem] shrink-0 text-right text-[11.5px] tabular-nums text-muted-foreground">
+    <span className="ml-auto min-w-[1.25rem] shrink-0 text-right text-xs tabular-nums text-muted-foreground">
       {count > 0 ? count : '\u00a0'}
     </span>
   );
@@ -187,11 +187,13 @@ function useFolderDropTarget(drop: FolderDropData | UnifiedRoleDropData, dropId:
   return { setNodeRef, rowClass };
 }
 
-/** Selected folder: cool wash only — no card border / whisper ring (those read as mud + hard edges). */
+/** Shared folder styles across unified and account views. */
 function navRowClass(active: boolean): string {
   return cn(
-    'flex w-full min-w-0 max-w-full items-center rounded-[7px] text-left text-[13px] transition-colors',
-    active ? 'bg-accent font-medium text-foreground' : 'text-foreground hover:bg-accent/50',
+    'focus-ring flex w-full min-w-0 max-w-full items-center rounded-md text-left text-sm transition-colors',
+    active
+      ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
+      : 'text-foreground hover:bg-accent/50',
   );
 }
 
@@ -203,14 +205,14 @@ function UnifiedRow({ folder, active }: { folder: UnifiedFolder; active: boolean
     `drop:unified:${folder.role}`,
   );
   return (
-    <div ref={setNodeRef} className={cn('rounded-[7px]', rowClass)}>
+    <div ref={setNodeRef} className={cn('rounded', rowClass)}>
       <button
         type="button"
         onClick={() => selectUnifiedRole(folder.role)}
-        className={cn(navRowClass(active), 'h-8 gap-2 px-2.5')}
+        className={cn(navRowClass(active), 'h-9 gap-3 max-lg:h-11 px-2.5')}
       >
         <Icon
-          className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-ter-foreground')}
+          className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')}
         />
         <span className="truncate">{unifiedRowLabel(locale, folder.role)}</span>
         <UnreadCount count={folder.unreadCount} />
@@ -228,9 +230,9 @@ function StarredFavoriteRow({ count }: { count: number }) {
     <button
       type="button"
       onClick={() => selectStarred()}
-      className={cn(navRowClass(active), 'h-8 gap-2 px-2.5')}
+      className={cn(navRowClass(active), 'h-9 gap-3 max-lg:h-11 px-2.5')}
     >
-      <Star className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-ter-foreground')} />
+      <Star className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />
       <span className="truncate">{t(locale, 'nav.starred')}</span>
       <UnreadCount count={count} />
     </button>
@@ -302,7 +304,7 @@ function CustomFolderBranch({
           {hasChildren ? (
             <button
               type="button"
-              className="flex size-5 shrink-0 items-center justify-center text-ter-foreground"
+              className="focus-ring relative flex size-5 shrink-0 items-center justify-center rounded text-ter-foreground after:absolute after:-inset-1"
               onClick={() => toggleExpanded(node.id)}
               aria-expanded={expanded}
               aria-label={
@@ -320,7 +322,7 @@ function CustomFolderBranch({
           )}
           <button
             type="button"
-            className="flex h-8 min-w-0 flex-1 items-center gap-2 pr-2.5 text-left text-[13px]"
+            className="focus-ring flex h-9 min-w-0 flex-1 items-center gap-2 rounded pr-2.5 text-left text-[13px]"
             onClick={() => selectAccountFolder(accountId, node.id)}
           >
             <span
@@ -329,7 +331,7 @@ function CustomFolderBranch({
             />
             <span className="truncate">{node.title}</span>
             {node.label ? (
-              <span className="ml-auto text-[11.5px] tabular-nums text-muted-foreground">
+              <span className="ml-auto text-xs tabular-nums text-muted-foreground">
                 {node.label}
               </span>
             ) : null}
@@ -390,7 +392,7 @@ function RoleFolderRow({
           {hasChildren ? (
             <button
               type="button"
-              className="flex size-5 shrink-0 items-center justify-center text-ter-foreground"
+              className="focus-ring relative flex size-5 shrink-0 items-center justify-center rounded text-ter-foreground after:absolute after:-inset-1"
               onClick={() => onToggleExpanded(folder.id)}
               aria-expanded={childrenExpanded}
               aria-label={
@@ -409,10 +411,10 @@ function RoleFolderRow({
           <button
             type="button"
             onClick={() => selectAccountFolder(account.id, folder.id)}
-            className="flex h-8 min-w-0 flex-1 items-center gap-2 pr-2.5 text-left text-[13px]"
+            className="focus-ring flex h-9 min-w-0 flex-1 items-center gap-2 rounded pr-2.5 text-left text-[13px]"
           >
             <Icon
-              className={cn('size-4 shrink-0', active ? 'text-foreground' : 'text-ter-foreground')}
+              className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')}
             />
             <span className="truncate">{t(locale, `mail.folder.${role}`)}</span>
             <UnreadCount count={folder.unreadCount} />
@@ -495,7 +497,7 @@ function AccountSection({
             aria-expanded={expanded}
             {...dragHandleProps}
             className={cn(
-              'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-[7px] px-2.5 hover:bg-accent/60',
+              'focus-ring flex h-9 w-full min-w-0 items-center gap-1.5 rounded px-2.5 hover:bg-accent/60',
               dragHandleProps && 'cursor-grab active:cursor-grabbing',
               isDragging && 'opacity-0',
             )}
@@ -509,7 +511,7 @@ function AccountSection({
               <ThinkingOrb state="working" size={20} className="size-3 shrink-0" />
             ) : null}
             <span
-              className="min-w-0 truncate text-[12.5px] font-semibold"
+              className="min-w-0 truncate text-[13px] font-semibold"
               title={account.displayName || account.emailAddress}
             >
               {account.displayName || account.emailAddress}
@@ -584,7 +586,7 @@ function SortableAccountSection({
       }}
       // Placeholder slot while the overlay chip carries the affordance.
       headerClassName={
-        isDragging ? 'rounded-[7px] border border-dashed border-border/70 bg-muted/40' : undefined
+        isDragging ? 'rounded border border-dashed border-border/70 bg-muted/40' : undefined
       }
       activatorRef={setActivatorNodeRef}
     />
@@ -676,7 +678,7 @@ function CollapsedFolders({ unifiedFolders }: { unifiedFolders: UnifiedFolder[] 
                 type="button"
                 onClick={item.onClick}
                 className={cn(
-                  'flex h-9 w-9 items-center justify-center rounded-[7px]',
+                  'focus-ring flex h-9 w-9 items-center justify-center rounded',
                   item.active
                     ? 'bg-accent text-foreground'
                     : 'text-ter-foreground hover:bg-accent/50 hover:text-foreground',
@@ -725,7 +727,7 @@ export function SidebarFolders({ isCollapsed }: { isCollapsed: boolean }) {
 
   if (selectedAccount) {
     return (
-      <div className="flex min-w-0 flex-col px-2 pb-2">
+      <div className="flex min-w-0 flex-col px-3 pb-2">
         <div className="grid min-w-0 gap-0.5">
           <AccountSection account={selectedAccount} selectedFolderId={selectedFolderId} bare />
         </div>
@@ -734,7 +736,7 @@ export function SidebarFolders({ isCollapsed }: { isCollapsed: boolean }) {
   }
 
   return (
-    <div className="flex min-w-0 flex-col px-2 pb-2">
+    <div className="flex min-w-0 flex-col px-3 pb-2">
       <SectionLabel>{t(locale, 'mail.section.unified')}</SectionLabel>
       <div className="grid min-w-0 gap-0.5">
         <UnifiedMailboxBlock unifiedFolders={unifiedFolders} />

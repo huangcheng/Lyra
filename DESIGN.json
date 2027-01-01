@@ -1,29 +1,29 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-08-26T00:00:00Z",
+  "generatedAt": "2027-01-01T00:00:00+08:00",
   "title": "Design System: Lyra",
   "extensions": {
     "colorMeta": {
-      "ink": { "role": "primary", "displayName": "Ink", "canonical": "#1D1B17", "tonalRamp": ["#12110f", "#171614", "#1B1A17", "#21201C", "#302D28", "#6F6A5F", "#9D988D", "#EDEBE5"] },
-      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#FFFFFF", "tonalRamp": ["#21201C", "#3A3D44", "#6F6A5F", "#A39D90", "#C9CACF", "#E9E6DF", "#F7F6F2", "#FFFFFF"] },
-      "canvas": { "role": "neutral", "displayName": "Canvas", "canonical": "#F8F7F4", "tonalRamp": ["#12110f", "#21201C", "#4A4D54", "#8A8D94", "#B9BABF", "#DCDCDE", "#F1EFE9", "#F8F7F4"] },
-      "list-mist": { "role": "neutral", "displayName": "List Mist", "canonical": "#F7F6F2", "tonalRamp": ["#171614", "#302D28", "#565960", "#94969C", "#C2C3C8", "#E5E2DA", "#F0F0F3", "#F7F6F2"] },
-      "panel-fog": { "role": "neutral", "displayName": "Panel Fog", "canonical": "#F1EFE9", "tonalRamp": ["#1B1A17", "#383530", "#5F626A", "#9A9CA2", "#C6C7CC", "#E3E0D8", "#E9E6DF", "#F1EFE9"] },
-      "hover-wash": { "role": "neutral", "displayName": "Hover Wash", "canonical": "#E9E6DF", "tonalRamp": ["#282622", "#3C3F46", "#686B72", "#A2A4AA", "#CBCCD0", "#E5E2DA", "#F1EFE9", "#F7F6F2"] },
-      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "#E5E2DA", "tonalRamp": ["#302D28", "#45484F", "#73767D", "#A8AAb0", "#CECFD3", "#E5E2DA", "#EFEFF1", "#F8F7F4"] },
-      "button-border": { "role": "neutral", "displayName": "Button Border", "canonical": "#E3E0D8", "tonalRamp": ["#383530", "#4C4F57", "#7A7D84", "#ADAFb4", "#D1D2D5", "#E3E0D8", "#EEEFF0", "#F8F7F4"] },
-      "secondary-ink": { "role": "neutral", "displayName": "Secondary Ink", "canonical": "#6F6A5F", "tonalRamp": ["#35373D", "#4A4D53", "#6F6A5F", "#8B8F96", "#ABAFB5", "#C7CACE", "#DFE1E4", "#F1F2F3"] },
-      "tertiary-ash": { "role": "neutral", "displayName": "Tertiary Ash", "canonical": "#A39D90", "tonalRamp": ["#4A4A51", "#62626A", "#7F7F87", "#A39D90", "#B5B5BB", "#CDCDD1", "#E5E2DA", "#F2F2F4"] },
-      "unread-amber": { "role": "primary", "displayName": "Unread Amber", "canonical": "#E2A336", "tonalRamp": ["#4A3510", "#6E4F18", "#93691F", "#B88528", "#E2A336", "#ECBA5F", "#F4D28E", "#FAE9C4"] },
-      "sync-green": { "role": "primary", "displayName": "Sync Green", "canonical": "#3D9A5F", "tonalRamp": ["#153522", "#1F4D31", "#2A6641", "#3D9A5F", "#5DB57C", "#83CC9C", "#ACE0BE", "#D6F0E1"] },
-      "destructive-red": { "role": "primary", "displayName": "Destructive Red", "canonical": "#B4453C", "tonalRamp": ["#3E1714", "#5C241F", "#7A312A", "#B4453C", "#C96259", "#D4756B", "#E6A199", "#F3CFCA"] }
+      "ink": { "role": "primary", "displayName": "Ink", "canonical": "#1C2838", "tonalRamp": ["#12110f", "#171614", "#1B1A17", "#21201C", "#302D28", "#586879", "#9D988D", "#EDEBE5"] },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#FFFFFF", "tonalRamp": ["#21201C", "#3A3D44", "#586879", "#778698", "#C9CACF", "#E7EEF4", "#FFFFFF", "#FFFFFF"] },
+      "canvas": { "role": "neutral", "displayName": "Canvas", "canonical": "#F4F7FA", "tonalRamp": ["#12110f", "#21201C", "#4A4D54", "#8A8D94", "#B9BABF", "#DCDCDE", "#F4F7FA", "#F4F7FA"] },
+      "list-mist": { "role": "neutral", "displayName": "List Mist", "canonical": "#FFFFFF", "tonalRamp": ["#171614", "#302D28", "#565960", "#94969C", "#C2C3C8", "#DFE5EB", "#F0F0F3", "#FFFFFF"] },
+      "panel-fog": { "role": "neutral", "displayName": "Panel Fog", "canonical": "#F4F7FA", "tonalRamp": ["#1B1A17", "#383530", "#5F626A", "#9A9CA2", "#C6C7CC", "#C4CED8", "#E7EEF4", "#F4F7FA"] },
+      "hover-wash": { "role": "neutral", "displayName": "Hover Wash", "canonical": "#E7EEF4", "tonalRamp": ["#282622", "#3C3F46", "#686B72", "#A2A4AA", "#CBCCD0", "#DFE5EB", "#F4F7FA", "#FFFFFF"] },
+      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "#DFE5EB", "tonalRamp": ["#302D28", "#45484F", "#73767D", "#A8AAb0", "#CECFD3", "#DFE5EB", "#EFEFF1", "#F4F7FA"] },
+      "button-border": { "role": "neutral", "displayName": "Button Border", "canonical": "#C4CED8", "tonalRamp": ["#383530", "#4C4F57", "#7A7D84", "#ADAFb4", "#D1D2D5", "#C4CED8", "#EEEFF0", "#F4F7FA"] },
+      "secondary-ink": { "role": "neutral", "displayName": "Secondary Ink", "canonical": "#586879", "tonalRamp": ["#35373D", "#4A4D53", "#586879", "#8B8F96", "#ABAFB5", "#C7CACE", "#DFE1E4", "#F1F2F3"] },
+      "tertiary-ash": { "role": "neutral", "displayName": "Tertiary Ash", "canonical": "#778698", "tonalRamp": ["#4A4A51", "#62626A", "#7F7F87", "#778698", "#B5B5BB", "#CDCDD1", "#DFE5EB", "#F2F2F4"] },
+      "unread-blue": { "role": "primary", "displayName": "Unread Blue", "canonical": "#117CA7", "tonalRamp": ["#10374B", "#0B4D68", "#0B6183", "#117CA7", "#3E9FC2", "#83CCED", "#B0DEEF", "#DCECF5"] },
+      "sync-green": { "role": "primary", "displayName": "Sync Green", "canonical": "#1F8A65", "tonalRamp": ["#153522", "#1F4D31", "#2A6641", "#1F8A65", "#5DB57C", "#83CC9C", "#ACE0BE", "#D6F0E1"] },
+      "destructive-red": { "role": "primary", "displayName": "Destructive Red", "canonical": "#CF2D56", "tonalRamp": ["#3E1714", "#5C241F", "#7A312A", "#CF2D56", "#C96259", "#D4756B", "#E6A199", "#F3CFCA"] }
     },
     "typographyMeta": {
       "display": { "displayName": "Display", "purpose": "Page titles and dashboard KPI numerals, always Inter Tight." },
       "title": { "displayName": "Title", "purpose": "Folder titles, card headings, reader subject." },
-      "body": { "displayName": "Body", "purpose": "UI text and rendered mail body; 65-75ch line length." },
+      "body": { "displayName": "Body", "purpose": "UI and plain text up to 80ch wide." },
       "label": { "displayName": "Label", "purpose": "Counts, badges, timestamps, section headers." },
-      "brand": { "displayName": "Brand", "purpose": "Wordmark and stamp L only (The One Serif Rule)." }
+      "brand": { "displayName": "Brand", "purpose": "Inter Tight wordmark." }
     },
     "shadows": [
       { "name": "whisper", "value": "0 1px 2px rgba(26,27,31,0.04), 0 0 0 1px rgba(226,226,229,0.8)", "purpose": "Popovers and floating menus only; never on cards at rest." }
@@ -42,20 +42,20 @@
   },
   "components": [
     {
-      "name": "Stamp Logo",
+      "name": "Lyra mark",
       "kind": "custom",
-      "refersTo": "stamp",
-      "description": "The only logo: an ink square with a serif L, inverting by theme.",
-      "html": "<div class=\"ds-stamp\">L</div>",
-      "css": ".ds-stamp { width: 40px; height: 40px; border-radius: 9px; background: #1D1B17; color: #FFFFFF; font-family: 'Instrument Serif', Georgia, serif; font-size: 22px; line-height: 40px; text-align: center; }"
+      "refersTo": "lyra-mark",
+      "description": "A vermilion L drawn with three nested strokes.",
+      "html": "<img src='/favicon.svg' width='40' height='40' alt='Lyra'>",
+      "css": ""
     },
     {
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "White pill with hairline border; the only primary action style.",
+      "description": "Outlined action with a fine border and rounded corners.",
       "html": "<button class=\"ds-btn-primary\">Compose</button>",
-      "css": ".ds-btn-primary { background: #FFFFFF; color: #1D1B17; border: 1px solid #E3E0D8; border-radius: 8px; padding: 8px 16px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 13px; font-weight: 500; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-btn-primary:hover { background: #E9E6DF; } .ds-btn-primary:focus-visible { outline: 2px solid #A39D90; outline-offset: 2px; } .ds-btn-primary:active { background: #E3E0D8; }"
+      "css": ".ds-btn-primary { background: #FFFFFF; color: #1C2838; border: 1px solid #C4CED8; border-radius: 8px; padding: 8px 16px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 13px; font-weight: 500; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-btn-primary:hover { background: #E7EEF4; } .ds-btn-primary:focus-visible { outline: 2px solid #778698; outline-offset: 2px; } .ds-btn-primary:active { background: #C4CED8; }"
     },
     {
       "name": "Ghost Icon Button",
@@ -63,7 +63,7 @@
       "refersTo": "button-ghost",
       "description": "Borderless toolbar action; ash icon at rest, ink on hover.",
       "html": "<button class=\"ds-btn-ghost\" aria-label=\"Archive\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"4\" width=\"20\" height=\"5\" rx=\"1\"/><path d=\"M4 9v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9\"/><path d=\"M10 13h4\"/></svg></button>",
-      "css": ".ds-btn-ghost { background: transparent; color: #A39D90; border: none; border-radius: 6px; padding: 6px; display: inline-flex; align-items: center; transition: color 150ms cubic-bezier(0.25, 1, 0.5, 1), background 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-btn-ghost:hover { color: #1D1B17; background: #E9E6DF; } .ds-btn-ghost:focus-visible { outline: 2px solid #A39D90; outline-offset: 2px; }"
+      "css": ".ds-btn-ghost { background: transparent; color: #778698; border: none; border-radius: 6px; padding: 6px; display: inline-flex; align-items: center; transition: color 150ms cubic-bezier(0.25, 1, 0.5, 1), background 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-btn-ghost:hover { color: #1C2838; background: #E7EEF4; } .ds-btn-ghost:focus-visible { outline: 2px solid #778698; outline-offset: 2px; }"
     },
     {
       "name": "Input",
@@ -71,7 +71,7 @@
       "refersTo": "input",
       "description": "Paper fill with a hairline border that strengthens on focus; no glow.",
       "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Search mail\" />",
-      "css": ".ds-input { background: #FFFFFF; color: #1D1B17; border: 1px solid #E3E0D8; border-radius: 8px; padding: 8px 12px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; transition: border-color 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-input::placeholder { color: #A39D90; } .ds-input:hover { border-color: #C9CACF; } .ds-input:focus { outline: none; border-color: #A39D90; }"
+      "css": ".ds-input { background: #FFFFFF; color: #1C2838; border: 1px solid #C4CED8; border-radius: 8px; padding: 8px 12px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; transition: border-color 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-input::placeholder { color: #778698; } .ds-input:hover { border-color: #C9CACF; } .ds-input:focus { outline: none; border-color: #778698; }"
     },
     {
       "name": "Card",
@@ -79,7 +79,7 @@
       "refersTo": "card",
       "description": "Paper surface with a hairline border and 10px radius; no resting shadow.",
       "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Personal</div><div class=\"ds-card-meta\">cheng@example.com · IMAP · synced 2 min ago</div></div>",
-      "css": ".ds-card { background: #FFFFFF; border: 1px solid #E5E2DA; border-radius: 10px; padding: 20px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; } .ds-card-title { font-size: 15px; font-weight: 600; color: #1D1B17; } .ds-card-meta { margin-top: 4px; font-size: 12px; color: #6F6A5F; }"
+      "css": ".ds-card { background: #FFFFFF; border: 1px solid #DFE5EB; border-radius: 10px; padding: 20px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; } .ds-card-title { font-size: 15px; font-weight: 600; color: #1C2838; } .ds-card-meta { margin-top: 4px; font-size: 12px; color: #586879; }"
     },
     {
       "name": "Toggle",
@@ -87,58 +87,45 @@
       "refersTo": "toggle",
       "description": "36x20 pill; Sync Green when on so state reads from across the room.",
       "html": "<button class=\"ds-toggle ds-toggle-on\" role=\"switch\" aria-checked=\"true\"><span class=\"ds-toggle-knob\"></span></button>",
-      "css": ".ds-toggle { width: 36px; height: 20px; border-radius: 10px; border: none; background: #E3E0D8; position: relative; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); padding: 0; } .ds-toggle-on { background: #3D9A5F; } .ds-toggle-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; transition: transform 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-toggle-on .ds-toggle-knob { transform: translateX(16px); } .ds-toggle:focus-visible { outline: 2px solid #A39D90; outline-offset: 2px; }"
+      "css": ".ds-toggle { width: 36px; height: 20px; border-radius: 10px; border: none; background: #C4CED8; position: relative; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); padding: 0; } .ds-toggle-on { background: #1F8A65; } .ds-toggle-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; transition: transform 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-toggle-on .ds-toggle-knob { transform: translateX(16px); } .ds-toggle:focus-visible { outline: 2px solid #778698; outline-offset: 2px; }"
     },
     {
       "name": "Segmented Control",
       "kind": "custom",
       "refersTo": "segmented",
-      "description": "Hover Wash track with a Paper active pill; used for All/Unread and ranges.",
+      "description": "The active filter has a fine underline.",
       "html": "<div class=\"ds-segmented\" role=\"tablist\"><button class=\"ds-seg ds-seg-active\" role=\"tab\" aria-selected=\"true\">All mail</button><button class=\"ds-seg\" role=\"tab\" aria-selected=\"false\">Unread</button></div>",
-      "css": ".ds-segmented { display: inline-flex; background: #E9E6DF; border-radius: 8px; padding: 2px; gap: 2px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; } .ds-seg { border: none; background: transparent; color: #6F6A5F; font-size: 12px; font-weight: 500; padding: 5px 12px; border-radius: 6px; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1), color 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-seg:hover { color: #1D1B17; } .ds-seg-active { background: #FFFFFF; color: #1D1B17; } .ds-seg:focus-visible { outline: 2px solid #A39D90; outline-offset: 1px; }"
+      "css": ".ds-segmented { display: inline-flex; gap: 16px; } .ds-seg { background: transparent; border: 0; border-bottom: 1px solid transparent; font: 13px 'Inter Variable', sans-serif; color: #586879; padding: 8px 0; } .ds-seg-active { color: #1C2838; border-color: currentColor; }"
     },
     {
       "name": "Folder Nav Item",
       "kind": "nav",
       "refersTo": "nav-item-active",
-      "description": "Sidebar folder row: thin-stroke icon, selected state is a Paper pill with hairline border.",
+      "description": "A selected folder uses a light blue background and dark blue icon.",
       "html": "<div class=\"ds-nav\"><div class=\"ds-nav-item\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 12h-6l-2 3h-4l-2-3H2\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/></svg><span>Inbox</span></div><div class=\"ds-nav-item ds-nav-item-active\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"4\" width=\"20\" height=\"5\" rx=\"1\"/><path d=\"M4 9v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9\"/><path d=\"M10 13h4\"/></svg><span>Archive</span><span class=\"ds-nav-count\">4</span></div></div>",
-      "css": ".ds-nav { background: #F1EFE9; padding: 8px; border-radius: 10px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; } .ds-nav-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; border: 1px solid transparent; color: #1D1B17; font-size: 13px; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-nav-item svg { color: #A39D90; } .ds-nav-item:hover { background: #E9E6DF; } .ds-nav-item-active { background: #FFFFFF; border-color: #E3E0D8; } .ds-nav-item-active svg { color: #1D1B17; } .ds-nav-count { margin-left: auto; font-size: 12px; color: #6F6A5F; }"
+      "css": ".ds-nav { background: #F4F7FA; padding: 8px; border-radius: 10px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; } .ds-nav-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; border: 1px solid transparent; color: #1C2838; font-size: 13px; transition: background 150ms cubic-bezier(0.25, 1, 0.5, 1); } .ds-nav-item svg { color: #778698; } .ds-nav-item:hover { background: #E7EEF4; } .ds-nav-item-active { background: #DCECF5; color: #0B6183; font-weight: 600; } .ds-nav-item-active svg { color: #0B6183; } .ds-nav-count { margin-left: auto; font-size: 12px; color: #586879; }"
     }
   ],
   "narrative": {
-    "northStar": "The Dispatch Desk",
-    "overview": "Lyra is a well-kept desk where the day's correspondence is sorted, read, and answered. Everything on it has a place: paper surfaces, hairline rules, a single postage stamp for a logo. Nothing shouts, because a desk you work at all day should disappear into the work. The palette is cool gray until something needs you. Amber marks the unread, green marks a healthy sync, a muted red marks the rare destructive act. Typography is Inter everywhere, with Instrument Serif permitted exactly twice: the \"Lyra\" wordmark and the stamp's \"L\". Depth comes from tonal layering and 1px hairlines, never from shadows at rest.",
+    "northStar": "Webmail",
+    "overview": "Use quiet tinted navigation, fine rules and a neutral reading pane. Use Inter Tight for the wordmark, folder title and subject.",
     "keyCharacteristics": [
-      "Status-only color on a cool-gray field",
-      "Hairline separation, flat surfaces, no resting shadows",
-      "White pill buttons with hairline borders; never solid fills",
-      "One serif, used twice; Inter for everything else",
-      "Every screen in light + dark, English + Chinese"
+      "A three-stroke L beside the wordmark",
+      "Tinted selection with a blue unread dot and an amber star",
+      "A prominent subject and comfortable line spacing",
+      "English and Chinese in light and dark themes"
     ],
     "rules": [
-      { "name": "The Status Rule", "body": "Color means status: amber for unread, green for healthy, muted red for destructive. If a color carries no status, it is gray.", "section": "colors" },
-      { "name": "The Constant Status Rule", "body": "Status colors never change between light and dark. The grays invert; the meaning does not.", "section": "colors" },
-      { "name": "The One Serif Rule", "body": "Instrument Serif appears in the wordmark and the stamp. A third use is a bug.", "section": "typography" },
-      { "name": "The No-Emphasis-Paint Rule", "body": "Hierarchy comes from scale and weight, never from color. Colored text is status text.", "section": "typography" },
-      { "name": "The Hairline Rule", "body": "Regions divide by a 1px Hairline rect. If it looks like a 2014 app, the shadow is too dark and the blur is too small; if it looks like Lyra, there is no shadow at all.", "section": "elevation" }
+      { "name": "Status", "body": "Pair color with weight, text or an icon.", "section": "colors" },
+      { "name": "Typography", "body": "Use Inter for the list and plain text. Preserve sender styling in HTML mail.", "section": "typography" }
     ],
     "dos": [
-      "Do reserve color for status: Unread Amber #E2A336, Sync Green #3D9A5F, Destructive Red #B4453C, everything else cool gray (The Status Rule).",
-      "Do separate regions with 1px Hairline #E5E2DA rules; keep surfaces flat (The Hairline Rule).",
-      "Do build primary actions as white pills: Paper fill, 1px Button Border, Ink text, 8px radius.",
-      "Do render every screen in light + dark and en + zh before calling it done; status colors stay constant across themes (The Constant Status Rule).",
-      "Do keep the stamp square's corner radius at 20-25% of its size and invert it by theme.",
-      "Do respect prefers-reduced-motion; transitions run 150-300ms on ease-out curves, transform and opacity only."
+      "Use shared theme tokens and 1px rules.",
+      "Support reduced motion and visible keyboard focus."
     ],
     "donts": [
-      "Don't ship the stock shadcn mail look or the old indigo accent; both were reviewed and rejected.",
-      "Don't use indigo/purple-blue SaaS palettes, gradient text, or glassmorphism anywhere.",
-      "Don't fill a button or banner with solid black or a brand color; Ink is for text, not paint.",
-      "Don't build hero-metric dashboards (big number, small label, gradient accent) or identical icon-card grids.",
-      "Don't nest cards, add resting drop shadows, or use border-left/right greater than 1px as a colored stripe.",
-      "Don't use Instrument Serif anywhere but the wordmark and the stamp (The One Serif Rule).",
-      "Don't surface protocol jargon (IMAP/JMAP/OAuth) in the reading flow; it belongs in Settings."
+      "Avoid nested cards and heavy shadows.",
+      "Keep protocol details out of the reading flow."
     ]
   }
 }

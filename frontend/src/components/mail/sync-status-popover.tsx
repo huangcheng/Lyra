@@ -1,13 +1,13 @@
 /**
- * Sync status popover for the sidebar footer.
+ * Sync status popover for mail navigation.
  * Per-account live status from the SSE stream: current folder + fetched/total
  * while syncing, the error text on failure, lastSyncAt when idle.
  * Each idle/errored account row has a "Sync now" action.
  */
 
-import { formatDistanceToNow } from 'date-fns';
-import { ChevronUp, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { auditTime, filter, startWith } from 'rxjs';
 import { ThinkingOrb } from 'thinking-orbs';
 
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { t } from '@/i18n';
 import { api } from '@/lib/api-client';
 import { useSyncProgress } from '@/lib/sync-progress';
-import { cn } from '@/lib/utils';
+import { cn, formatMailDate } from '@/lib/utils';
+import { syncEvents$ } from '@/rxjs/sync-events';
 import { useMailStore } from '@/stores/mail';
 import { useUIStore } from '@/stores/ui';
 
@@ -26,6 +27,41 @@ export function SyncStatusPopover() {
   const progress = useSyncProgress();
   const [requested, setRequested] = useState<ReadonlySet<string>>(new Set());
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(new Set());
+
+  const [open, setOpen] = useState(false);
+  const [syncTimes, setSyncTimes] = useState(new Map<string, string | null>());
+
+  // The sidebar roster stays mounted across syncs. Read authoritative
+  // completion times only while the status panel is visible.
+  useEffect(() => {
+    if (!open) return;
+    let request: AbortController | undefined;
+    const sub = syncEvents$
+      .pipe(
+        filter((ev) => ev.type === 'sync_complete'),
+        auditTime(300),
+        startWith(null),
+      )
+      .subscribe(() => {
+        request?.abort();
+        const controller = new AbortController();
+        request = controller;
+        void api<{ id: string; lastSyncAt: string | null }[]>('/accounts', {
+          signal: controller.signal,
+        })
+          .then((rows) => {
+            if (!controller.signal.aborted)
+              setSyncTimes(new Map(rows.map((row) => [row.id, row.lastSyncAt])));
+          })
+          .catch(() => {
+            /* Retain the last known server time when offline. */
+          });
+      });
+    return () => {
+      sub.unsubscribe();
+      request?.abort();
+    };
+  }, [open]);
 
   const syncNow = async (accountId: string) => {
     setRequested((prev) => new Set(prev).add(accountId));
@@ -49,7 +85,7 @@ export function SyncStatusPopover() {
   };
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -58,16 +94,19 @@ export function SyncStatusPopover() {
           disabled={accounts.length === 0}
           aria-label={t(locale, 'sync.details')}
         >
-          <ChevronUp className="h-3.5 w-3.5" />
+          <ChevronDown className="h-3.5 w-3.5" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" className="w-80 p-1.5">
+      <PopoverContent side="bottom" align="end" className="w-80 p-1.5">
         {accounts.map((account) => {
           const status = progress.get(account.id);
           const folderName = status?.currentFolderId
             ? folders[status.currentFolderId]?.name
             : undefined;
-          const lastSyncDate = account.lastSyncAt ? new Date(account.lastSyncAt) : undefined;
+          const lastSync = syncTimes.has(account.id)
+            ? syncTimes.get(account.id)
+            : account.lastSyncAt;
+          const lastSyncDate = lastSync ? new Date(lastSync) : undefined;
           const lastSyncValid = lastSyncDate !== undefined && !Number.isNaN(lastSyncDate.getTime());
           return (
             <div key={account.id} className="flex items-center gap-2 rounded-md px-2 py-1.5">
@@ -93,7 +132,7 @@ export function SyncStatusPopover() {
                     : status?.state === 'error'
                       ? (status.error ?? t(locale, 'sync.syncFailed'))
                       : lastSyncValid
-                        ? `${t(locale, 'sync.lastSync')} ${formatDistanceToNow(lastSyncDate, { addSuffix: true })}`
+                        ? `${t(locale, 'sync.lastSync')} ${formatMailDate(lastSyncDate, locale, 'full')}`
                         : t(locale, 'sync.notSyncedYet')}
                 </div>
               </div>

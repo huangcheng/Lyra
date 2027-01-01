@@ -1109,14 +1109,15 @@ pub(crate) fn stale_imap_row_ids(
 
 /// Soft-delete local rows whose IMAP UIDs vanished server-side, scoped to one
 /// folder. The caller passes a *complete* current UID listing (`UID SEARCH
-/// 1:*`); a failed listing must never reach this function, or live mail would
-/// be wiped. Returns the number of rows soft-deleted.
+/// ALL`); a failed listing must never reach this function, or live mail would
+/// be wiped. Returns the number of rows soft-deleted and UIDs missing
+/// locally, including gaps below a previously advanced cursor.
 pub(crate) async fn reconcile_folder_deletions(
     db: &DbPool,
     account_id: &str,
     folder_id: &str,
     server_uids: &std::collections::HashSet<u32>,
-) -> Result<usize, SyncError> {
+) -> Result<(usize, Vec<u32>), SyncError> {
     let mut sel = Sq::select();
     sel.expr_as(
         // Read the id as text: the column is UUID on PostgreSQL, where
@@ -1126,21 +1127,30 @@ pub(crate) async fn reconcile_folder_deletions(
         Alias::new("id"),
     )
     .column(message::Column::ExternalId)
+    .column(message::Column::IsDeleted)
     .from(message::Entity)
     .and_where(message::Column::AccountId.eq(id_value(db, account_id)?))
-    .and_where(message::Column::FolderId.eq(id_value(db, folder_id)?))
-    .and_where(message::Column::IsDeleted.eq(false));
+    .and_where(message::Column::FolderId.eq(id_value(db, folder_id)?));
     let rows = db.orm().query_all(&sel).await.map_err(orm_err)?;
+    let mut missing = server_uids.clone();
     let mut local_rows = Vec::with_capacity(rows.len());
     for row in &rows {
         let id: String = row.try_get("", "id").map_err(orm_err)?;
         let external_id: Option<String> = row.try_get("", "external_id").map_err(orm_err)?;
-        local_rows.push((id, external_id));
+        // Preserve local tombstones. A server copy must not resurrect them.
+        if let Ok(uid) = parse_imap_uid(external_id.as_deref()) {
+            missing.remove(&uid);
+        }
+        if !row.try_get::<bool>("", "is_deleted").map_err(orm_err)? {
+            local_rows.push((id, external_id));
+        }
     }
 
+    let mut missing: Vec<_> = missing.into_iter().collect();
+    missing.sort_unstable();
     let stale = stale_imap_row_ids(&local_rows, server_uids);
     if stale.is_empty() {
-        return Ok(0);
+        return Ok((0, missing));
     }
 
     let id_values = stale
@@ -1155,7 +1165,7 @@ pub(crate) async fn reconcile_folder_deletions(
     tx_execute(&mut tx, &upd).await?;
     update_folder_counts_in_tx(&mut tx, db, folder_id).await?;
     tx.commit().await?;
-    Ok(stale.len())
+    Ok((stale.len(), missing))
 }
 
 /// One JMAP message persisted this batch (same order as the input slice).
@@ -2357,9 +2367,11 @@ mod postgres_live {
             .unwrap();
 
             let server_uids: std::collections::HashSet<u32> = [1u32].into_iter().collect();
-            let deleted = reconcile_folder_deletions(&db, &account_id, &folder_id, &server_uids)
-                .await
-                .unwrap();
+            let (deleted, missing) =
+                reconcile_folder_deletions(&db, &account_id, &folder_id, &server_uids)
+                    .await
+                    .unwrap();
+            assert!(missing.is_empty());
             assert_eq!(deleted, 1);
 
             let DbPool::Postgres(pool) = &db else {

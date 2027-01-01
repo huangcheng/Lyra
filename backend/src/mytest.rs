@@ -120,7 +120,7 @@ mod mysql_live {
                 date: None,
                 in_reply_to: None,
                 references: None,
-                mailer: None,
+                mailer: Some("Example mail client with a long version identifier 1.2.3".into()),
                 flags: vec!["\\Seen".into()],
                 size: Some(1024),
                 body: None,
@@ -134,6 +134,13 @@ mod mysql_live {
                 .unwrap();
             assert!(inserted, "first upsert inserts");
 
+            let server = [42, 720, 35].into_iter().collect();
+            let (removed, missing) = crate::sync::store::reconcile_folder_deletions(
+                &db, &account_id, &folder_id, &server
+            ).await.unwrap();
+            assert_eq!(removed, 0);
+            assert_eq!(missing, vec![35, 720]);
+
             let mut again = msg.clone();
             again.flags = vec!["\\Seen".into(), "\\Flagged".into()];
             let updated = crate::sync::store::upsert_message(&db, &account_id, &folder_id, &again)
@@ -143,7 +150,7 @@ mod mysql_live {
 
             let stmt = sea_orm::Statement::from_sql_and_values(
                 db.backend(),
-                "SELECT COUNT(*) AS c FROM message WHERE account_id = ? AND external_id LIKE '%:42'",
+                "SELECT COUNT(*) AS c, MAX(mailer) AS mailer FROM message WHERE account_id = ? AND external_id LIKE '%:42'",
                 [sea_orm::Value::from(account_id.clone())],
             );
             let row = db
@@ -154,6 +161,7 @@ mod mysql_live {
                 .expect("count row");
             let n: i64 = row.try_get("", "c").unwrap();
             assert_eq!(n, 1, "exactly one row after re-upsert");
+            assert_eq!(row.try_get::<Option<String>>("", "mailer").unwrap(), msg.mailer);
         });
     }
 

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// When true, [`validate_outbound_url`] accepts loopback hosts so integration
+/// When true, [`guarded_get`] accepts loopback hosts so integration
 /// tests can drive a local mock upstream. Omitted from production builds.
 #[cfg(test)]
 static ALLOW_LOOPBACK_FOR_TESTS: AtomicBool = AtomicBool::new(false);
@@ -263,7 +263,13 @@ pub(crate) fn looks_like_svg(content_type: &str, bytes: &[u8]) -> bool {
     body.starts_with(b"<") && body.windows(4).any(|w| w == b"<svg")
 }
 
-pub(crate) async fn validate_outbound_url(url: &str) -> Result<(), SyncError> {
+/// Resolve once per hop and bind this GET to the approved addresses. Keep
+/// the URL hostname for Host and TLS. A system proxy could resolve it again.
+pub(crate) async fn guarded_get(
+    url: &str,
+    timeout: Duration,
+    user_agent: &str,
+) -> Result<reqwest::RequestBuilder, SyncError> {
     let parsed = reqwest::Url::parse(url)
         .map_err(|_| SyncError::InvalidInput("invalid proxy target URL".into()))?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
@@ -275,23 +281,46 @@ pub(crate) async fn validate_outbound_url(url: &str) -> Result<(), SyncError> {
         .host_str()
         .ok_or_else(|| SyncError::InvalidInput("proxy target missing host".into()))?;
     let port = parsed.port_or_known_default().unwrap_or(443);
-    let addrs = tokio::net::lookup_host((host, port))
+    let lookup = tokio::net::lookup_host((host.trim_matches(['[', ']']), port));
+    let addrs = tokio::time::timeout(timeout, lookup)
         .await
+        .map_err(|_| SyncError::InvalidInput("proxy target lookup timed out".into()))?
         .map_err(|_| SyncError::InvalidInput("proxy target host lookup failed".into()))?;
-    let public = crate::netsec::filter_public_addrs(addrs.map(|a| a.ip()));
-    if public.is_empty() {
-        // Test-only escape hatch for a loopback mock upstream.
-        #[cfg(test)]
-        if ALLOW_LOOPBACK_FOR_TESTS.load(Ordering::SeqCst)
-            && (host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost") || host == "::1")
-        {
-            return Ok(());
-        }
+    let allowed: Vec<_> = addrs
+        .filter(|addr| {
+            #[cfg(test)]
+            if ALLOW_LOOPBACK_FOR_TESTS.load(Ordering::SeqCst)
+                && addr.ip().is_loopback()
+                && matches!(host, "127.0.0.1" | "localhost" | "[::1]")
+            {
+                return true;
+            }
+            !crate::netsec::is_blocked_addr(&addr.ip())
+        })
+        .collect();
+    if allowed.is_empty() {
         return Err(SyncError::InvalidInput(
             "proxy target blocked by SSRF policy".into(),
         ));
     }
-    Ok(())
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .resolve_to_addrs(host, &allowed)
+        .redirect(Policy::none())
+        .timeout(timeout)
+        .user_agent(user_agent)
+        .build()
+        .map_err(|_| SyncError::Internal("could not create upstream client".into()))?;
+    Ok(client.get(parsed))
+}
+
+async fn media_get(url: &str) -> Result<reqwest::RequestBuilder, SyncError> {
+    guarded_get(
+        url,
+        Duration::from_secs(UPSTREAM_TIMEOUT_SECS),
+        PROXY_USER_AGENT,
+    )
+    .await
 }
 
 pub(crate) struct FetchedImage {
@@ -333,15 +362,8 @@ pub(crate) async fn fetch_bimi_logo(url: &str) -> Result<FetchedImage, SyncError
 /// caller-set size cap. Redirects are not followed — callers treat any
 /// failure as a silent miss.
 pub(crate) async fn fetch_bytes(url: &str, max_bytes: u64) -> Result<Vec<u8>, SyncError> {
-    validate_outbound_url(url).await?;
-    let client = reqwest::Client::builder()
-        .redirect(Policy::none())
-        .timeout(Duration::from_secs(UPSTREAM_TIMEOUT_SECS))
-        .user_agent(PROXY_USER_AGENT)
-        .build()
-        .map_err(|e| SyncError::Internal(format!("proxy client: {e}")))?;
-    let mut resp = client
-        .get(url)
+    let mut resp = media_get(url)
+        .await?
         .header(header::REFERER, "")
         .send()
         .await
@@ -380,18 +402,10 @@ async fn fetch_with_accept_status(
     url: &str,
     accept: fn(&str, &[u8]) -> bool,
 ) -> Result<UpstreamOutcome, SyncError> {
-    let client = reqwest::Client::builder()
-        .redirect(Policy::none())
-        .timeout(Duration::from_secs(UPSTREAM_TIMEOUT_SECS))
-        .user_agent(PROXY_USER_AGENT)
-        .build()
-        .map_err(|e| SyncError::Internal(format!("proxy client: {e}")))?;
-
     let mut current = url.to_string();
     for _ in 0..=MAX_REDIRECTS {
-        validate_outbound_url(&current).await?;
-        let resp = client
-            .get(&current)
+        let resp = media_get(&current)
+            .await?
             .header(header::REFERER, "")
             .send()
             .await
@@ -638,8 +652,31 @@ mod tests {
     use axum::routing::get;
     use std::sync::Arc;
 
-    /// Serialize tests that touch [`ALLOW_LOOPBACK_FOR_TESTS`] via the
-    /// module-level [`LoopbackGuard`].
+    #[tokio::test]
+    async fn guarded_request_preserves_host_and_blocks_private_addresses() {
+        let _hold = LoopbackGuard::hold_off().await;
+        for url in [
+            "file:///example",
+            "http://127.0.0.1",
+            "http://[::1]",
+            "https://10.1.2.3",
+        ] {
+            assert!(media_get(url).await.is_err());
+        }
+        // Only build the request. No network call.
+        let url = "https://1.1.1.1:9443/image";
+        assert_eq!(
+            media_get(url)
+                .await
+                .unwrap()
+                .build()
+                .unwrap()
+                .url()
+                .as_str(),
+            url
+        );
+    }
+
     #[test]
     fn tiny_tracking_payload_heuristic() {
         assert!(is_tiny_tracking_payload(PLACEHOLDER_GIF));

@@ -28,6 +28,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { format } from 'date-fns';
 import { ThinkingOrb } from 'thinking-orbs';
 import { InlineOrb } from '@/components/ui/orb-state';
 import { t } from '../i18n';
@@ -59,6 +60,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Switch } from '@/components/ui/switch';
@@ -481,7 +483,7 @@ export function CalendarPage() {
         key={event.id}
         type="button"
         className={cn(
-          'flex w-full items-center gap-1.5 overflow-hidden rounded-[4px] px-1.5 py-[2px] text-left text-[11px] leading-tight text-foreground transition-colors hover:brightness-95 dark:hover:brightness-110',
+          'focus-ring flex w-full items-center gap-1.5 overflow-hidden rounded-[4px] px-1.5 py-[2px] text-left text-[11px] leading-tight text-foreground transition-colors hover:brightness-95 dark:hover:brightness-110',
           className,
         )}
         style={{ backgroundColor: tint(c, 14) }}
@@ -511,7 +513,7 @@ export function CalendarPage() {
           {weekdayInitials(locTag).map((w, i) => (
             <span
               key={i}
-              className="pb-1.5 text-center text-[9px] font-medium tracking-[0.1em] text-muted-foreground/70 uppercase"
+              className="pb-1.5 text-center text-[11px] font-medium tracking-[0.1em] text-muted-foreground/70 uppercase"
             >
               {w}
             </span>
@@ -524,9 +526,9 @@ export function CalendarPage() {
                 key={i}
                 type="button"
                 className={cn(
-                  'flex h-7 w-7 items-center justify-center justify-self-center rounded-full text-[11px] tabular-nums transition-colors hover:bg-accent',
+                  'focus-ring flex h-7 w-7 items-center justify-center justify-self-center rounded-full text-[11px] tabular-nums transition-colors hover:bg-accent',
                   !inMonth && 'invisible',
-                  isToday && 'bg-[var(--unread)] font-semibold text-[#1a1b1f]',
+                  isToday && 'bg-[var(--unread)] font-semibold text-on-unread',
                 )}
                 onClick={() => setAnchor(day)}
                 aria-label={day.toLocaleDateString(locTag)}
@@ -594,7 +596,7 @@ export function CalendarPage() {
           {WEEKDAY_ORDER.map((day) => (
             <div
               key={day}
-              className="px-2.5 py-2.5 text-center text-[10px] font-medium tracking-[0.14em] text-muted-foreground uppercase"
+              className="px-2.5 py-2.5 text-center text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase"
             >
               {t(locale, `calendar.days.${day}`)}
             </div>
@@ -608,7 +610,7 @@ export function CalendarPage() {
                 {monthStart ? (
                   <button
                     type="button"
-                    className="sticky top-0 z-10 flex w-full items-center gap-2.5 bg-background/95 py-1.5 pr-2 pl-2 backdrop-blur"
+                    className="focus-ring sticky top-0 z-10 flex w-full items-center gap-2.5 bg-background/95 py-1.5 pr-2 pl-2 backdrop-blur"
                     onClick={() => setView('year')}
                   >
                     <span className="text-[11px] font-semibold tracking-[0.08em] text-foreground/70">
@@ -639,7 +641,7 @@ export function CalendarPage() {
                           className={cn(
                             'flex h-6 w-6 shrink-0 items-center justify-center text-[13px] tabular-nums',
                             isToday
-                              ? 'rounded-full bg-[var(--unread)] font-semibold text-[#1a1b1f]'
+                              ? 'rounded-full bg-[var(--unread)] font-semibold text-on-unread'
                               : inMonth
                                 ? 'font-medium text-foreground'
                                 : 'text-muted-foreground/50',
@@ -656,7 +658,7 @@ export function CalendarPage() {
                             />
                           ))}
                           {dayEvents.length > 3 ? (
-                            <span className="px-1.5 text-[10px] text-muted-foreground">
+                            <span className="px-1.5 text-[11px] text-muted-foreground">
                               {t(locale, 'calendar.moreEvents', { count: dayEvents.length - 3 })}
                             </span>
                           ) : null}
@@ -685,7 +687,7 @@ export function CalendarPage() {
             <div key={m.getMonth()} className="flex flex-col gap-1.5">
               <button
                 type="button"
-                className="self-start rounded-[5px] px-1.5 py-0.5 text-left text-[12.5px] font-medium hover:bg-accent"
+                className="focus-ring self-start rounded-[5px] px-1.5 py-0.5 text-left text-[12.5px] font-medium hover:bg-accent"
                 onClick={() => {
                   setAnchor(m);
                   setStripEpoch(new Date(m.getFullYear(), m.getMonth(), 1));
@@ -696,7 +698,7 @@ export function CalendarPage() {
               </button>
               <div className="grid grid-cols-7">
                 {weekdayInitials(locTag).map((w, i) => (
-                  <span key={i} className="text-center text-[9.5px] text-muted-foreground/70">
+                  <span key={i} className="text-center text-[11px] text-muted-foreground/70">
                     {w}
                   </span>
                 ))}
@@ -711,7 +713,7 @@ export function CalendarPage() {
                       key={i}
                       type="button"
                       className={cn(
-                        'flex h-9 flex-col items-center justify-start gap-0.5 rounded-[5px] pt-0.5 hover:bg-accent',
+                        'focus-ring flex h-9 flex-col items-center justify-start gap-0.5 rounded-[5px] pt-0.5 hover:bg-accent',
                         !inMonth && 'opacity-25',
                       )}
                       onClick={() => {
@@ -724,7 +726,7 @@ export function CalendarPage() {
                         className={cn(
                           'flex h-5 w-5 items-center justify-center rounded-full text-[11px]',
                           isToday
-                            ? 'bg-[var(--unread)] font-semibold text-[#1a1b1f]'
+                            ? 'bg-[var(--unread)] font-semibold text-on-unread'
                             : 'text-foreground/80',
                         )}
                       >
@@ -763,14 +765,14 @@ export function CalendarPage() {
             const isToday = sameLocalDay(day, now);
             return (
               <div key={day.toISOString()} className="bg-background px-2 py-2.5 text-center">
-                <div className="text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                <div className="text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
                   {day.toLocaleDateString(locTag, { weekday: 'short' })}
                 </div>
                 <div
                   className={cn(
                     'mx-auto mt-1 flex h-7 w-7 items-center justify-center rounded-full text-sm',
                     isToday
-                      ? 'bg-[var(--unread)] font-semibold text-[#1a1b1f]'
+                      ? 'bg-[var(--unread)] font-semibold text-on-unread'
                       : 'font-medium text-foreground',
                   )}
                 >
@@ -784,7 +786,7 @@ export function CalendarPage() {
           className="grid shrink-0 gap-px border-b border-border bg-border/70"
           style={{ gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(0, 1fr))` }}
         >
-          <div className="bg-background px-1.5 py-1.5 text-[10px] text-muted-foreground">
+          <div className="bg-background px-1.5 py-1.5 text-[11px] text-muted-foreground">
             {t(locale, 'calendar.allDay')}
           </div>
           {days.map((day) => {
@@ -813,7 +815,7 @@ export function CalendarPage() {
               {hours.map((h) => (
                 <span
                   key={h}
-                  className="absolute right-1.5 text-[10px] tabular-nums text-muted-foreground"
+                  className="absolute right-1.5 text-[11px] tabular-nums text-muted-foreground"
                   style={{ top: `${(h / 24) * 100}%`, transform: 'translateY(-50%)' }}
                 >
                   {String(h).padStart(2, '0')}:00
@@ -839,7 +841,7 @@ export function CalendarPage() {
                     <button
                       key={event.id}
                       type="button"
-                      className="absolute right-1 left-1 overflow-hidden rounded-[5px] px-2 py-1 text-left text-[11px] leading-tight text-foreground transition-colors hover:brightness-95 dark:hover:brightness-110"
+                      className="focus-ring absolute right-1 left-1 overflow-hidden rounded-[5px] px-2 py-1 text-left text-[11px] leading-tight text-foreground transition-colors hover:brightness-95 dark:hover:brightness-110"
                       style={timedBlockStyle(event)}
                       onClick={() => setSelectedEvent(event)}
                     >
@@ -852,7 +854,7 @@ export function CalendarPage() {
                       className="pointer-events-none absolute right-0 left-0 z-10 border-t border-[var(--unread)]"
                       style={{ top: `${nowTop}%` }}
                     >
-                      <span className="absolute top-0 left-0 -translate-y-1/2 rounded-full bg-[var(--unread)] px-1 text-[9px] font-medium text-[#1a1b1f] tabular-nums">
+                      <span className="absolute top-0 left-0 -translate-y-1/2 rounded-full bg-[var(--unread)] px-1 text-[10px] font-medium text-on-unread tabular-nums">
                         {now.toLocaleTimeString(locTag, {
                           hour: '2-digit',
                           minute: '2-digit',
@@ -882,7 +884,7 @@ export function CalendarPage() {
       <div className="flex gap-3">
         <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         <div className="min-w-0">
-          <p className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+          <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
             {label}
           </p>
           <div className="mt-0.5 text-[13px] text-foreground">{children}</div>
@@ -897,7 +899,7 @@ export function CalendarPage() {
       <aside className="flex w-[232px] shrink-0 flex-col overflow-y-auto border-r bg-secondary px-2 py-3">
         <SlimPanelHeader />
         <MiniMonth />
-        <p className="px-2.5 pb-1 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+        <p className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
           {t(locale, 'calendar.sources')}
         </p>
         {loading ? (
@@ -945,7 +947,7 @@ export function CalendarPage() {
                   {displayName(locale, src.name)}
                 </span>
                 {src.kind === 'ics' ? (
-                  <span className="ml-auto shrink-0 rounded bg-muted px-1 py-px text-[9.5px] font-medium text-muted-foreground">
+                  <span className="ml-auto shrink-0 rounded bg-muted px-1 py-px text-[11px] font-medium text-muted-foreground">
                     ICS
                   </span>
                 ) : null}
@@ -966,20 +968,74 @@ export function CalendarPage() {
           ))
         )}
         {sources.some((s) => s.lastError) ? (
-          <p className="px-2.5 text-[10px] text-destructive">
+          <p className="px-2.5 text-[11px] text-destructive">
             {sources.find((s) => s.lastError)?.lastError}
           </p>
         ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="mt-auto justify-start text-muted-foreground"
-          onClick={() => setAddOpen(true)}
+        <Dialog
+          open={addOpen}
+          onOpenChange={(open) => {
+            setAddOpen(open);
+            if (open) setAddError(null);
+          }}
         >
-          <Plus className="size-3.5" />
-          {t(locale, 'calendar.addSubscription')}
-        </Button>
+          <DialogTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="mt-auto justify-start text-muted-foreground"
+              disabled={addBusy}
+            >
+              <Plus className="size-3.5" />
+              {t(locale, 'calendar.addSubscription')}
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>{t(locale, 'calendar.addSubscription')}</DialogTitle>
+              <DialogDescription>{t(locale, 'calendar.addSubscriptionHint')}</DialogDescription>
+            </DialogHeader>
+            <form onSubmit={(e) => void submitAdd(e)} className="space-y-4">
+              <Field>
+                <FieldLabel htmlFor="subscription-url">
+                  {t(locale, 'calendar.subscriptionUrl')}
+                </FieldLabel>
+                <Input
+                  id="subscription-url"
+                  required
+                  inputMode="url"
+                  placeholder="https://…"
+                  value={addUrl}
+                  onChange={(e) => setAddUrl(e.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="subscription-name">
+                  {t(locale, 'calendar.subscriptionName')}
+                </FieldLabel>
+                <Input
+                  id="subscription-name"
+                  value={addName}
+                  onChange={(e) => setAddName(e.target.value)}
+                />
+              </Field>
+              {addError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {addError}
+                </p>
+              ) : null}
+              <DialogFooter>
+                <Button type="button" variant="ghost" onClick={() => setAddOpen(false)}>
+                  {t(locale, 'common.cancel')}
+                </Button>
+                <Button type="submit" disabled={addBusy || !addUrl.trim()}>
+                  {t(locale, 'common.add')}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
@@ -1098,7 +1154,7 @@ export function CalendarPage() {
                   variant="ghost"
                   size="icon"
                   className="h-6 w-6 shrink-0"
-                  aria-label="Close"
+                  aria-label={t(locale, 'mail.close')}
                   onClick={() => setSelectedEvent(null)}
                 >
                   <X className="size-4" />
@@ -1131,88 +1187,38 @@ export function CalendarPage() {
         </div>
       </main>
 
-      <AddEventDialog
-        open={eventDialogOpen}
-        onOpenChange={setEventDialogOpen}
-        sources={writableSources}
-        onCreated={() => void loadEvents(visibleIds, anchor, view)}
-      />
-
-      {addOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form
-            onSubmit={(e) => void submitAdd(e)}
-            className="w-full max-w-md space-y-3 rounded-lg border bg-background p-5 shadow-lg"
-          >
-            <h2 className="text-base font-semibold">{t(locale, 'calendar.addSubscription')}</h2>
-            <p className="text-xs text-muted-foreground">
-              {t(locale, 'calendar.addSubscriptionHint')}
-            </p>
-            <Input
-              required
-              placeholder="https://… or webcal://…"
-              value={addUrl}
-              onChange={(e) => setAddUrl(e.target.value)}
-              autoFocus
-            />
-            <Input
-              placeholder={t(locale, 'calendar.subscriptionName')}
-              value={addName}
-              onChange={(e) => setAddName(e.target.value)}
-            />
-            {addError ? <p className="text-sm text-destructive">{addError}</p> : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setAddOpen(false)}>
-                {t(locale, 'common.cancel')}
-              </Button>
-              <Button type="submit" disabled={addBusy || !addUrl.trim()}>
-                {t(locale, 'common.add')}
-              </Button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+      {eventDialogOpen && (
+        <AddEventDialog
+          onOpenChange={setEventDialogOpen}
+          sources={writableSources}
+          onCreated={() => void loadEvents(visibleIds, anchor, view)}
+        />
+      )}
     </div>
   );
 }
 
 /** Create-dialog: quick VEVENT saved to a CalDAV calendar via PUT. */
 function AddEventDialog({
-  open,
   onOpenChange,
   sources,
   onCreated,
 }: {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   sources: CalSource[];
   onCreated: () => void;
 }) {
   const locale = useUIStore((s) => s.locale);
-  const today = new Date().toISOString().slice(0, 10);
+
   const [sourceId, setSourceId] = useState(sources[0]?.id ?? '');
   const [summary, setSummary] = useState('');
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [allDay, setAllDay] = useState(false);
   const [start, setStart] = useState('09:00');
   const [end, setEnd] = useState('10:00');
   const [location, setLocation] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setSourceId(sources[0]?.id ?? '');
-      setSummary('');
-      setDate(new Date().toISOString().slice(0, 10));
-      setAllDay(false);
-      setStart('09:00');
-      setEnd('10:00');
-      setLocation('');
-      setError(null);
-      setBusy(false);
-    }
-  }, [open, sources]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -1245,7 +1251,7 @@ function AddEventDialog({
   const sourceName = sources.find((x) => x.id === sourceId)?.name ?? '';
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t(locale, 'calendar.newEventTitle')}</DialogTitle>

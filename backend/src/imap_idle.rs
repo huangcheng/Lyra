@@ -20,8 +20,7 @@ use tokio::task::JoinHandle;
 
 use crate::entities::mail_account;
 use crate::imap::{IdleWatchOutcome, ImapClient, ImapConfig, ImapSecurity};
-use crate::jobs::{JobPayload, enqueue};
-use crate::scheduler::has_pending_or_running_sync;
+use crate::scheduler::enqueue_push_sync;
 use crate::storage::DbPool;
 
 const SUPERVISOR_TICK: Duration = Duration::from_secs(30);
@@ -174,15 +173,14 @@ async fn run_account_idle_loop(db: DbPool, account: IdleAccount) {
                 return;
             }
             Ok(IdleWatchOutcome::Notified) => {
-                if let Err(error) = enqueue_sync_if_idle(&db, &account).await {
+                if let Err(error) = enqueue_push_sync(&db, &account.id, &account.user_id).await {
                     tracing::warn!(
                         account_id = %account.id,
                         %error,
                         "failed to enqueue sync after IDLE notify"
                     );
                 }
-                // Brief pause so sync can claim the mailbox before we reconnect.
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                tokio::time::sleep(Duration::from_millis(400)).await;
             }
             Ok(IdleWatchOutcome::Interrupted) => {
                 tokio::time::sleep(RECONNECT_DELAY).await;
@@ -203,20 +201,7 @@ async fn watch_once(
     db: &DbPool,
     account: &IdleAccount,
 ) -> Result<IdleWatchOutcome, crate::imap::ImapError> {
-    // Avoid racing a full sync on the same account (both open IMAP sessions).
-    match has_pending_or_running_sync(db, &account.id).await {
-        Ok(true) => {
-            tokio::time::sleep(Duration::from_secs(5)).await;
-            return Ok(IdleWatchOutcome::Interrupted);
-        }
-        Ok(false) => {}
-        Err(e) => {
-            tracing::warn!(account_id = %account.id, error = %e, "IDLE: job status check failed");
-            tokio::time::sleep(RECONNECT_DELAY).await;
-            return Ok(IdleWatchOutcome::Interrupted);
-        }
-    }
-
+    // A dedicated listener must stay available during long account syncs.
     let dek = crate::auth::AuthState::get_user_dek(db, &account.user_id).await?;
     let oauth = crate::oauth::OAuthRegistry::refresh_configs();
     let secret = crate::oauth::resolve_mail_access_secret(
@@ -261,24 +246,6 @@ async fn watch_once(
 
     client.select("INBOX").await?;
     client.into_idle_watch().await
-}
-
-async fn enqueue_sync_if_idle(db: &DbPool, account: &IdleAccount) -> Result<(), sqlx::Error> {
-    if has_pending_or_running_sync(db, &account.id).await? {
-        return Ok(());
-    }
-    let run_at = chrono::Utc::now().to_rfc3339();
-    enqueue(
-        db,
-        &JobPayload::SyncAccount {
-            account_id: account.id.clone(),
-            user_id: account.user_id.clone(),
-        },
-        &run_at,
-    )
-    .await?;
-    tracing::info!(account_id = %account.id, "enqueued sync from IMAP IDLE");
-    Ok(())
 }
 
 #[cfg(test)]

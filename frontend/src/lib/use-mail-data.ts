@@ -12,7 +12,7 @@ import {
   refreshFoldersNow,
   scheduleFolderRefresh,
 } from '@/lib/refresh-folders';
-import { syncEvents$ } from '@/rxjs/sync-events';
+import { mailRefreshes } from '@/rxjs/sync-events';
 import { useAuthStore } from '@/stores/auth';
 import { useMailStore } from '@/stores/mail';
 import { useUIStore } from '@/stores/ui';
@@ -86,13 +86,7 @@ export function useMailData() {
   }, [fetchAccounts, fetchFolders]);
 
   useEffect(() => {
-    const sub = syncEvents$.subscribe((ev) => {
-      if (ev.type !== 'sync_complete' && ev.type !== 'sync_error') return;
-      // Sync changes folder counts / trees, not the account roster. Refetching
-      // accounts remounts sortable sidebar rows and makes the list bounce when
-      // several accounts finish in quick succession.
-      scheduleFolderRefresh();
-    });
+    const sub = mailRefreshes().subscribe(() => scheduleFolderRefresh());
     return () => sub.unsubscribe();
   }, []);
 

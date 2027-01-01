@@ -65,19 +65,21 @@ Detail lives in specs; this file stays short and accurate.
 | Clean/robust code, deep modules, state roles, verification | `docs/specs/2026-08-20-lyra-engineering-standards.md` |
 | HTTP API surface (`/api/v1`, errors, web client boundary, v2 policy) | `docs/specs/2026-08-26-lyra-http-api-surface.md` |
 | OpenAPI contract for `/api/v1` | `docs/openapi/api-v1.yaml` |
-| Data model, dual-DB schema, migrations | `docs/specs/2026-08-20-lyra-data-model-spec.md` |
+| Data model, three-database schema, migrations | `docs/specs/2026-08-20-lyra-data-model-spec.md` |
 | Sync engine, protocols, auto-config | `docs/specs/2026-08-20-lyra-sync-and-protocols-spec.md` |
 | Plugin kernel, workers, jobs/snooze, Redis kv | `docs/specs/2026-08-22-lyra-plugin-kernel-spec.md` |
 | OpenGPG keys, decrypt/verify, sign/encrypt (phased; OpenPGP wire format, GnuPG interop) | `docs/specs/2026-08-23-lyra-opengpg-spec.md` |
 | Remote-image proxy / anti-tracking (phased) | `docs/specs/2026-08-23-lyra-remote-image-proxy-spec.md` |
 | Other design/tech decisions | `docs/specs/YYYY-MM-DD-<topic>-spec.md` as added |
-| Product UI (redesign v2: stamp brand, folder-tree mail, standalone dashboard/settings) | `docs/superpowers/specs/2026-08-24-lyra-redesign-v2-design.md` |
+| **Current UI and brand** (L monogram, full-width inbox, optional reading pane) | `docs/specs/2027-01-01-lyra-visual-identity-spec.md` |
+| Product UI (redesign v2: folder-tree mail, standalone dashboard/settings) | `docs/superpowers/specs/2026-08-24-lyra-redesign-v2-design.md` |
 | **PIM subsystems** — Calendar/Contacts Thunderbird-style shell, then ICS subscriptions | `docs/superpowers/specs/2026-09-04-lyra-pim-subsystems-design.md` |
 | **PIM credentials** — app password for CardDAV/CalDAV (bearer mail), then calendar read-completeness | `docs/superpowers/specs/2026-09-04-lyra-pim-credentials-design.md` |
 | **Web Push** — closed-app new-mail notifications (VAPID, kv subscriptions, sync-event fan-out) | `docs/superpowers/specs/2026-09-07-lyra-web-push-design.md` |
 | **Backup export/import** — full-instance age-encrypted archive, job-based, additive merge | `docs/superpowers/specs/2026-09-08-lyra-backup-export-import-design.md` |
 | Mail sidebar Favorites (Apple Mail–style; local views, expandable All Inboxes + Starred) | `docs/superpowers/specs/2026-09-03-lyra-favorites-sidebar-design.md` |
 | UI audit & polish plan (focus rings, target sizes, type floor, bundle split) | `docs/product/2026-09-10-lyra-ui-audit-polish-plan.md` |
+| **Full-project audit** (backend, frontend, security, API/docs, tests/CI — 2026-09-20 and 2027-01-01 follow-up) | `docs/product/2026-09-20-lyra-full-project-audit.md` |
 | **OpenTelemetry traces** — opt-in OTLP export, sync/job span tree | `docs/specs/2026-09-11-lyra-otel-observability-spec.md` |
 | **AI assist** — BYOK settings, LLM dialect seam, draft/reply suggest | `docs/specs/2026-09-08-lyra-ai-byok-spec.md` |
 | **AI assistant suite** — chat widget, tools (search/read/list), spam assist modes, calendar-from-email, confirm-first actions | `docs/specs/2026-09-08-lyra-ai-assistant-spec.md` |
@@ -95,12 +97,13 @@ Lyra/
   Makefile                      ← fmt / lint / check / secretscan
   PRODUCT.md / DESIGN.md / DESIGN.json  ← brand + visual system; read before UI work
   docs/
+    design-references/          ← archived external design references
     product/                    ← product spec + far-horizon roadmaps (multi-client, AI assist)
     specs/                      ← data model, sync, engineering standards
     openapi/api-v1.yaml
   frontend/                     ← Vite + React (see frontend/README.md)
     src/
-      components/               ← shadcn/ui + mail (unified inbox)
+      components/               ← shadcn/ui + mail, route layouts and lazy-loaded rich editor
       stores/                   ← Zustand (mail data, UI state)
       machines/                 ← XState (auth flow)
       lib/                      ← `/api/v1` client, session restore, mappers
@@ -110,8 +113,8 @@ Lyra/
     src/
       main.rs                   ← health + version routes, SPA, entry point
       config.rs                 ← env-based configuration (`LYRA_MASTER_KEY` required)
-      auth.rs                   ← username/password + optional TOTP, bearer sessions
-      storage.rs                ← storage seam (sea-orm 2.0 pool; SQLite + PostgreSQL by DATABASE_URL; migrations)
+      auth/                     ← username/password + optional TOTP, bearer sessions
+      storage.rs                ← storage seam (sea-orm 2.0 pool; SQLite + PostgreSQL + MySQL by DATABASE_URL; migrations)
       entities/                 ← SeaORM entity per table (schema truth for data-layer code)
       sync/                     ← sync HTTP, IMAP/JMAP loops, JMAP seam (jmap_client.rs), persist transactions
       imap.rs / smtp.rs
@@ -126,6 +129,8 @@ Lyra/
       mysql/                    ← MySQL migration SQL files (via scripts/port-mysql-migrations.py)
   deploy/                       ← Docker Compose / HTTPS / install script notes
   scripts/
+    migrate-new.sh / migrate-check.sh  ← scaffold and validate migrations for all three databases
+    port-mysql-migrations.py    ← generate missing or scaffolded MySQL files from SQLite
     secretscan.sh               ← gitleaks scanner
 ```
 
@@ -135,8 +140,8 @@ Lyra/
 | Web UI | `frontend/` | React, TanStack Router, Tailwind + shadcn mail, en/zh i18n; typed `api()` client |
 | API + sync | `backend/` | Rust + Axum; `/api/v1`; health + version unversioned |
 | Deploy | `deploy/README.md` | Postgres override, HTTPS, install script |
-| Tests | `backend/` + `frontend/` | Binary crate: `cargo test --bin lyra_backend` (not `--lib`); frontend vitest (`npm test`). New SQL seams get `postgres_live` roundtrips; new frontend form logic goes in `src/lib/` with colocated tests |
-| DB | `backend/migrations/` | sqlx; SQLite + PostgreSQL; auto-migrate on startup |
+| Tests | `backend/` + `frontend/` | Binary crate: `cargo test --bin lyra_backend` (not `--lib`); frontend vitest (`npm test`). SQL seams get `postgres_live` and relevant `mysql_live` roundtrips; new frontend form logic goes in `src/lib/` with colocated tests |
+| DB | `backend/migrations/` | sqlx; SQLite + PostgreSQL + MySQL; auto-migrate on startup |
 
 ### Lint & format
 
@@ -145,7 +150,9 @@ Lyra/
 | `make fmt` | Prettier (frontend) + `cargo fmt` (backend) |
 | `make lint` | oxlint + tsc (frontend) + clippy `-D warnings` (backend) |
 | `make test` | vitest (frontend) + `cargo test` SQLite suite (backend) |
-| `make check` | format check + lint + tests + secret scan |
+| `make check` | migration validation + format check + lint + tests (including strict OpenAPI YAML and i18n checks) + secret scan |
+| `make migration name=add_example` / `make migration-check` | Scaffold all six files, then check matching filenames, numbering and unfinished stubs |
+| `cd frontend && npm run build` | Production bundle with route and editor code splitting |
 | `cargo test --bin lyra_backend -- postgres_live --ignored` | live-PostgreSQL seam roundtrips (needs `LYRA_TEST_DATABASE_URL`; CI runs them) |
 | `cargo test --bin lyra_backend -- mysql_live --ignored` | live-MySQL seam roundtrips (needs `LYRA_TEST_MYSQL_URL`; CI runs them) |
 | `cd frontend && npm run check` | frontend only |
@@ -175,9 +182,11 @@ Full rules: `docs/specs/2026-08-20-lyra-engineering-standards.md`.
 
 - **Deep modules** at real seams; hide protocols, SQL, and crypto.
 - **Protocol adapters** (IMAP, JMAP, SMTP, POP3) MUST follow their RFC/JMAP specs — wire vs display, capability negotiation, opaque cursors; checklist in sync spec §13.
-- Sync **idempotent** and resumable; typed errors; no secret logging.
-- Handlers thin; schema dual-DB; single-user now, multi-user-ready data shape.
+- Keep sync idempotent and resumable. Compare IMAP UIDs within their UIDVALIDITY epoch. Emit `mail_committed` after inserts commit. Push can queue a follow-up during sync. Fallback polls use `SYNC_POLL_SECS` (default 60). Use typed errors and never log secrets.
+- Handlers thin; schema parity across SQLite, PostgreSQL and MySQL; single-user now, multi-user-ready data shape.
 - **HTTP API is the UI surface** (`/api/v1`); web is a peer client — no web-only backend shortcuts.
+- Use `media::guarded_get` for untrusted public media and calendar feeds. A caught worker panic fails the job without automatically replaying a send.
+- Mail lists and search return snippets. Fetch detail by ID for processed bodies and honor `remoteImagePolicy` in renderers, including CSS resources.
 - Tests at module seams; format/lint before done (`make fmt` / `make lint` / `make check`).
 - Match existing patterns; ask before replacing a locked stack choice.
 - **Secrets never in tree** — gitleaks enforced via pre-commit + `make secretscan`.

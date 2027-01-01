@@ -11,8 +11,6 @@ import { openMessage, setOpenMessageNavigator } from './lib/notifications';
 import { reconcilePushSubscription } from './lib/push';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter-tight';
-import '@fontsource/instrument-serif';
-import '@fontsource/instrument-serif/400-italic.css';
 import './index.css';
 
 initTheme();

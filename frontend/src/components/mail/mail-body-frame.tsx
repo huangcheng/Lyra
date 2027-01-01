@@ -14,6 +14,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 
+import type { ApiMessage } from '@/lib/mail-api';
 import { t } from '@/i18n';
 import { buildMailBodyDocument } from '@/lib/mail-body-document';
 import { useUIStore } from '@/stores/ui';
@@ -25,15 +26,17 @@ function isPixelLike(img: HTMLImageElement): boolean {
 
 export function MailBodyFrame({
   html,
+  policy,
   onTrackingPixel,
 }: {
   /** Sanitized via sanitizeEmailHtmlForFrame; cid: images already resolved. */
   html: string;
+  policy: ApiMessage['remoteImagePolicy'];
   onTrackingPixel?: () => void;
 }) {
   const locale = useUIStore((s) => s.locale);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const doc = useMemo(() => buildMailBodyDocument(html), [html]);
+  const doc = useMemo(() => buildMailBodyDocument(html, policy), [html, policy]);
 
   useEffect(() => {
     const frame = frameRef.current;

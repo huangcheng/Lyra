@@ -32,7 +32,7 @@ impl ReceivePlugin for ImapReceivePlugin {
 
     async fn sync_account(&self, ctx: &SyncCtx) -> Result<SyncOutcome, SyncError> {
         let db = super::storage().map_err(SyncError::Protocol)?;
-        crate::sync::imap_sync_account(&db, &ctx.user_id, &ctx.account_id).await
+        crate::sync::imap_sync_account(&db, ctx).await
     }
 
     fn capabilities(&self) -> crate::protocol::ReceiveCaps {

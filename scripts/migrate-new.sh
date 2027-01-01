@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scaffold a new migration for both dialects with the next version number.
+# Scaffold a new migration for all three dialects with the next version number.
 # Usage: make migration name=add_dav_sync_columns
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -9,10 +9,10 @@ NAME="${1:?Usage: make migration name=some_snake_case_name}"
 NAME=$(echo "$NAME" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9_\n' '_' | sed 's/^_*//;s/_*$//')
 [ -n "$NAME" ] || { echo "error: name sanitizes to empty"; exit 1; }
 
-# Next version: max across BOTH dialects + 1 (prevents parallel-session collisions
+# Next version: max across all three dialects + 1 (prevents parallel-session collisions
 # only within a single checkout; CI check catches cross-branch collisions).
 MAX=0
-for dir in backend/migrations/sqlite backend/migrations/postgres; do
+for dir in backend/migrations/sqlite backend/migrations/postgres backend/migrations/mysql; do
   for f in "$dir"/*.up.sql; do
     [ -f "$f" ] || continue
     V=$(basename "$f" | cut -d_ -f1)
@@ -23,15 +23,15 @@ done
 NEXT=$((MAX + 1))
 PADDED=$(printf "%04d" "$NEXT")
 
-for dir in sqlite postgres; do
+for dir in sqlite postgres mysql; do
   UP="backend/migrations/$dir/${PADDED}_${NAME}.up.sql"
   DOWN="backend/migrations/$dir/${PADDED}_${NAME}.down.sql"
-  if [ -f "$UP" ]; then
-    echo "error: $UP already exists"; exit 1
+  if [ -e "$UP" ] || [ -e "$DOWN" ]; then
+    echo "error: migration $PADDED already exists in $dir"; exit 1
   fi
   cat > "$UP" <<SQL
 -- TODO: write the ${NAME} migration for ${dir}.
--- Both dialects must produce the same logical schema.
+-- All dialects must produce the same logical schema.
 -- SQLite: no IF NOT EXISTS on ADD COLUMN; PG: use IF NOT EXISTS.
 -- See existing migrations for dialect-specific patterns.
 
@@ -45,5 +45,5 @@ SQL
 done
 
 echo ""
-echo "Next: edit both .up.sql files, then run:"
+echo "Next: edit all six files, then run:"
 echo "  make migration-check"

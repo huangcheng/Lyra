@@ -27,13 +27,16 @@ export function messagesUrlForView(opts: {
   return null;
 }
 
-export async function fetchMessagesForView(opts: {
-  accountId: string;
-  folderId: string | null;
-  folderRole: string | null;
-}): Promise<MailMessage[]> {
+export async function fetchMessagesForView(
+  opts: {
+    accountId: string;
+    folderId: string | null;
+    folderRole: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<MailMessage[]> {
   const url = messagesUrlForView(opts);
   if (!url) return [];
-  const data = await api<ApiMessage[]>(url);
+  const data = await api<ApiMessage[]>(url, { signal });
   return data.map(mapApiMessage);
 }

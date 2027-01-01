@@ -68,10 +68,12 @@ describe('useAvatar', () => {
     const urlA = seen.at(-1);
     expect(urlA).not.toBeNull();
 
+    const firstRenderOfB = seen.length;
     // Sender B has no avatar: the hook must clear, never keep A's photo.
     await act(async () => {
       root.render(createElement(Probe, { email: 'b@example.com' }));
     });
+    expect(seen[firstRenderOfB]).toBeNull();
     expect(seen.at(-1)).toBeNull();
     expect(seen.at(-1)).not.toBe(urlA);
 

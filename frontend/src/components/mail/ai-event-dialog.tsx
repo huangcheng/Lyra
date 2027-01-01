@@ -54,20 +54,28 @@ export function AiEventDialog({
   const [calendars, setCalendars] = useState<CalApi[]>([]);
   const [calendarId, setCalendarId] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState(false);
 
   useEffect(() => {
-    setBusy(true);
+    let cancelled = false;
     void Promise.all([suggestAiEvent(messageId), api<CalApi[]>('/calendars').catch(() => [])])
       .then(([s, cals]) => {
+        if (cancelled) return;
         setSuggestion(s);
         setCalendars(cals);
         setCalendarId(cals[0]?.id ?? '');
       })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setBusy(false));
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (!cancelled) setBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [messageId]);
 
   const save = async () => {

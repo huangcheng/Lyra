@@ -37,6 +37,8 @@ function mergeMessage(existing: MailMessage | undefined, incoming: MailMessage):
   return {
     ...incoming,
     bodyHtml: existing.bodyHtml,
+    remoteContentBlocked: existing.remoteContentBlocked,
+    attachments: incoming.attachments ?? existing.attachments,
     bodyText: existing.bodyText,
     opengpg: incoming.opengpg ?? existing.opengpg,
     snippet: incoming.snippet || existing.snippet,
@@ -212,9 +214,7 @@ export const useMailStore = create<MailState>((set, get) => ({
         // Runs only after a successful server PATCH (see patchMessages /
         // handlePatch), so the server-total badge can follow the flip.
         starredCount:
-          state.starredCount === null
-            ? null
-            : Math.max(0, state.starredCount + (starred ? 1 : -1)),
+          state.starredCount === null ? null : Math.max(0, state.starredCount + (starred ? 1 : -1)),
       };
     }),
 

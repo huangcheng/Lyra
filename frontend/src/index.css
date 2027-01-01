@@ -59,9 +59,11 @@
 }
 
 @theme inline {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Inter Tight Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-brand: 'Instrument Serif', ui-serif, Georgia, serif;
+  --font-sans:
+    'Inter Variable', ui-sans-serif, system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-display:
+    'Inter Tight Variable', 'Inter Variable', ui-sans-serif, system-ui, 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -90,85 +92,91 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-unread: var(--unread);
+  --color-on-unread: var(--on-unread);
   --color-ok: var(--ok);
+  --color-handle-hover: var(--handle-hover);
   --color-ter-foreground: var(--ter-foreground);
   --color-canvas: var(--canvas);
 }
 
 :root {
-  --radius: 0.5rem;
+  --radius: 0.375rem;
   --background: #ffffff;
-  --foreground: #18181b; /* cool ink */
+  --foreground: #1c2838;
   --card: #ffffff;
-  --card-foreground: #18181b;
+  --card-foreground: #1c2838;
   --popover: #ffffff;
-  --popover-foreground: #18181b;
-  /* Ink stamp / sparse solid actions — color is for status (unread/ok/danger), not brand paint. */
-  --primary: #18181b;
+  --popover-foreground: #1c2838;
+
+  --primary: #0b6183;
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5; /* cool zinc wash */
-  --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --accent: #e4e4e7; /* cool hover / selected wash — not warm cream */
-  --accent-foreground: #18181b;
+  --secondary: #f2f5f8;
+  --secondary-foreground: #1c2838;
+  --muted: #f2f5f8;
+  --muted-foreground: #586879;
+  --accent: #e7eef4;
+  --accent-foreground: #1c2838;
   --destructive: #cf2d56;
   --destructive-foreground: #ffffff;
-  --border: #e4e4e7;
-  --input: #d4d4d8;
-  --ring: #a1a1aa;
-  --sidebar: #f4f4f5;
-  --sidebar-foreground: #18181b;
-  --sidebar-primary: #18181b;
+  --border: #dfe5eb;
+  --input: #c4ced8;
+  --ring: #177897;
+  --sidebar: #f4f7fa;
+  --sidebar-foreground: #1c2838;
+  --sidebar-primary: #0b6183;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e4e4e7;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e4e4e7;
-  --sidebar-ring: #a1a1aa;
+  --sidebar-accent: #dcecf5;
+  --sidebar-accent-foreground: #0b6183;
+  --sidebar-border: #dfe5eb;
+  --sidebar-ring: #177897;
   /* Lyra extras */
-  --unread: #c08532; /* warm gold — unread dots */
+  --unread: #117ca7; /* unread dots */
+  --on-unread: #ffffff; /* text on unread fills */
   --ok: #1f8a65; /* sync dot, toggles on */
-  --ter-foreground: #86898d; /* icons/graphics only (3:1+); readable text uses muted-foreground */
-  --canvas: #f4f4f5; /* login backdrop */
+  --ter-foreground: #778698; /* icons/graphics only (3:1+); readable text uses muted-foreground */
+  --canvas: #f4f7fa; /* login backdrop */
+  --handle-hover: #177897; /* resize hairline hover/active */
   /* Soft edge for controls that still need a hairline (not nav selection). */
-  --shadow-whisper: 0 0 0 1px rgba(228, 228, 231, 0.9);
+  --shadow-whisper: 0 0 0 1px rgba(218, 225, 233, 0.9);
   /* Elevation for lifted surfaces (drag overlays, floating chips). */
   --shadow-lift: 0 1px 2px rgba(24, 24, 27, 0.08), 0 12px 28px -8px rgba(24, 24, 27, 0.28);
 }
 
 .dark {
-  --background: #141416; /* LIST dark = app canvas */
-  --foreground: #f4f4f5;
-  --card: #1d1d21; /* READER dark */
-  --card-foreground: #f4f4f5;
-  --popover: #1d1d21;
-  --popover-foreground: #f4f4f5;
-  --primary: #edebe5; /* inverted stamp / ink-on-dark surfaces */
-  --primary-foreground: #18181b;
-  --secondary: #1a1a1e; /* PANEL dark */
-  --secondary-foreground: #f4f4f5;
-  --muted: #1a1a1e;
-  --muted-foreground: #a1a1aa;
-  --accent: #27272c; /* HOV dark */
-  --accent-foreground: #f4f4f5;
+  --background: #141b23; /* LIST dark = app canvas */
+  --foreground: #e7eef4;
+  --card: #202a35; /* READER dark */
+  --card-foreground: #e7eef4;
+  --popover: #202a35;
+  --popover-foreground: #e7eef4;
+  --primary: #83cced;
+  --primary-foreground: #112433;
+  --secondary: #1b242e; /* PANEL dark */
+  --secondary-foreground: #e7eef4;
+  --muted: #1b242e;
+  --muted-foreground: #a6b6c7;
+  --accent: #293644; /* HOV dark */
+  --accent-foreground: #e7eef4;
   --destructive: #d4756b;
-  --destructive-foreground: #1d1b17;
-  --border: #2c2c31;
-  --input: #36363c;
-  --ring: #71717a;
-  --sidebar: #1a1a1e;
-  --sidebar-foreground: #f4f4f5;
-  --sidebar-primary: #edebe5;
-  --sidebar-primary-foreground: #18181b;
-  --sidebar-accent: #27272c;
-  --sidebar-accent-foreground: #f4f4f5;
-  --sidebar-border: #2c2c31;
-  --sidebar-ring: #71717a;
-  --unread: #c08532;
+  --destructive-foreground: #191d23;
+  --border: #303c49;
+  --input: #465564;
+  --ring: #6fc3e4;
+  --sidebar: #1b242e;
+  --sidebar-foreground: #e7eef4;
+  --sidebar-primary: #83cced;
+  --sidebar-primary-foreground: #112433;
+  --sidebar-accent: #233e51;
+  --sidebar-accent-foreground: #83cced;
+  --sidebar-border: #303c49;
+  --sidebar-ring: #6fc3e4;
+  --unread: #117ca7;
+  --on-unread: #ffffff; /* same pairing — --unread is shared across themes */
   --ok: #1f8a65;
   --ter-foreground: #8b9098; /* cool slate — AA-safe on all dark surfaces (5.2:1+) */
-  --canvas: #101012;
-  --shadow-whisper: 0 0 0 1px rgba(44, 44, 49, 0.8);
+  --canvas: #141b23;
+  --handle-hover: #6fc3e4; /* resize hairline hover/active */
+  --shadow-whisper: 0 0 0 1px rgba(48, 60, 73, 0.8);
   --shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -8px rgba(0, 0, 0, 0.55);
 }
 
@@ -178,6 +186,11 @@
   }
   .shadow-lift {
     box-shadow: var(--shadow-lift);
+  }
+  /* Shared keyboard focus ring for hand-rolled interactive rows/buttons
+     (role="button" divs and custom <button>s outside ui/ primitives). */
+  .focus-ring {
+    @apply focus-visible:ring-2 focus-visible:ring-foreground/25 focus-visible:outline-none;
   }
 }
 

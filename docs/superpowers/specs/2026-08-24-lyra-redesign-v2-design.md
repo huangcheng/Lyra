@@ -1,5 +1,7 @@
 # Lyra UI Redesign v2 — Design
 
+The [2027 visual identity spec](../../specs/2027-01-01-lyra-visual-identity-spec.md) updates the brand, palette, sign-in and mail layout.
+
 Date: 2026-08-24
 Status: approved (design, reviewed in Ardot)
 Scope: frontend (`frontend/`), plus one additive read-only backend endpoint (`GET /api/v1/messages/stats`) that aggregates already-synced local mail metadata for the dashboard. No changes to sync, auth, or existing endpoint behavior.

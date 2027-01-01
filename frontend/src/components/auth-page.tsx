@@ -93,8 +93,8 @@ export function AuthPage() {
   }
 
   return (
-    <div className="flex min-h-svh w-full items-center justify-center bg-canvas p-6 md:p-10">
-      <div className="w-full max-w-sm">
+    <main className="flex min-h-svh w-full items-center justify-center bg-canvas px-7 py-12">
+      <div className="w-full max-w-[350px]">
         <LoginForm
           onLogin={handleLogin}
           onBootstrap={handleBootstrap}
@@ -112,6 +112,6 @@ export function AuthPage() {
           captcha={state.context.captcha}
         />
       </div>
-    </div>
+    </main>
   );
 }

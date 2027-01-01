@@ -4,10 +4,9 @@
 
 import type { ComponentProps } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { formatDistanceToNow, isSameDay, isSameMonth, subDays } from 'date-fns';
-import { zhCN } from 'date-fns/locale';
-import { Archive, CornerUpLeft, Inbox, Paperclip, SearchX, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { isToday, isSameDay, isSameMonth, subDays } from 'date-fns';
+import { Archive, CornerUpLeft, Inbox, Paperclip, SearchX, Star, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { matchMailListShortcut, matchMailSelectionShortcut } from '@/lib/keyboard';
 import {
   applyCmdShiftClick,
@@ -15,6 +14,7 @@ import {
   EMPTY_SELECTION,
   extendSelection,
   selectAll,
+  selectionReaderId,
   singleSelect,
   targetMessageId,
   toggleKey,
@@ -24,12 +24,12 @@ import {
 import { EmptyState } from '@/components/empty-state';
 import { ErrorBanner, type ErrorBannerVariant } from '@/components/error-banner';
 import { ConversationContextMenu } from '@/components/mail/conversation-context-menu';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { MailboxColumns, MailboxRow, SelectionBox } from './mailbox-row';
+import { BulkActionBar } from './multi-select-stack';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { t } from '@/i18n';
 import { ApiError, api } from '@/lib/api-client';
-import { useAvatar } from '@/lib/avatar';
 import { ThinkingOrb } from 'thinking-orbs';
 import { confirmMoveToTrash } from '@/lib/confirm-trash';
 import { groupIntoConversations, type Conversation } from '@/lib/conversation';
@@ -37,9 +37,9 @@ import type { ConversationDragData } from '@/lib/conversation-actions';
 import { fetchMessagesForView } from '@/lib/load-mail-messages';
 import { scheduleFolderRefresh } from '@/lib/refresh-folders';
 import { ALL_ACCOUNTS, mapApiMessage, type ApiMessage } from '@/lib/mail-api';
-import { getInitials, avatarTone, cn } from '@/lib/utils';
+import { formatMailDate, cn } from '@/lib/utils';
 import { useSyncingAccounts } from '@/lib/use-syncing-accounts';
-import { syncEvents$ } from '@/rxjs/sync-events';
+import { mailRefreshes } from '@/rxjs/sync-events';
 import { useAuthStore } from '@/stores/auth';
 import { useMailStore } from '@/stores/mail';
 import { useUIStore } from '@/stores/ui';
@@ -47,7 +47,6 @@ import type { MailMessage } from '@/types';
 
 function messageLabels(item: MailMessage): string[] {
   const labels: string[] = [];
-  if (item.isStarred) labels.push('important');
   if (item.labels) {
     for (const label of item.labels) {
       if (!labels.includes(label)) labels.push(label);
@@ -79,19 +78,6 @@ function getBadgeVariantFromLabel(label: string): ComponentProps<typeof Badge>['
   return 'secondary';
 }
 
-/** Sender avatar for a list row — hook lives here since rows render in a map. */
-function ListAvatar({ email, label }: { email: string; label: string }) {
-  const avatarUrl = useAvatar(email);
-  return (
-    <Avatar className="h-8 w-8 shrink-0">
-      <AvatarImage src={avatarUrl ?? undefined} alt={label} />
-      <AvatarFallback className={cn('text-xs', avatarTone(label))}>
-        {getInitials(label)}
-      </AvatarFallback>
-    </Avatar>
-  );
-}
-
 /**
  * View-switch placeholder: keeps the list's row geometry while the first
  * fetch for a folder is in flight, so the panel doesn't pop from rows to a
@@ -101,13 +87,8 @@ function ListSkeletonRows({ label }: { label: string }) {
   return (
     <div role="status" aria-label={label} className="flex h-full flex-col overflow-hidden">
       {Array.from({ length: 9 }, (_, i) => (
-        <div
-          key={i}
-          aria-hidden
-          className="flex w-full animate-pulse gap-3 border-b border-border/60 px-4 py-2"
-        >
-          <div className="w-3 shrink-0" />
-          <div className="h-8 w-8 shrink-0 rounded-full bg-muted" />
+        <div key={i} aria-hidden className="flex w-full animate-pulse gap-2.5 px-4 py-4">
+          <div className="w-2 shrink-0" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <div className="h-3.5 w-2/5 max-w-40 rounded bg-muted" />
@@ -161,7 +142,7 @@ function DraggableConversationRow({
   );
 }
 
-export function MailList() {
+export function MailList({ wide = false }: { wide?: boolean }) {
   const locale = useUIStore((s) => s.locale);
   const selectedAccountId = useUIStore((s) => s.selectedAccountId);
   const selectedFolderId = useUIStore((s) => s.selectedFolderId);
@@ -182,7 +163,7 @@ export function MailList() {
   const messages = useMailStore((s) => s.messages);
   const folders = useMailStore((s) => s.folders);
   const getMessagesForView = useMailStore((s) => s.getMessagesForView);
-  const showAccountBadge = selectedAccountId === ALL_ACCOUNTS;
+  const showAccountBadge = selectedAccountId === ALL_ACCOUNTS && accounts.length > 1;
   const items = useMemo(
     () =>
       getMessagesForView(
@@ -204,8 +185,15 @@ export function MailList() {
   );
 
   const [loading, setLoading] = useState(false);
-  const [searchHits, setSearchHits] = useState<MailMessage[] | null>(null);
-  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchHits, setSearchHits] = useState<{ key: string; ids: string[] } | null>(null);
+  const [searchRetry, setSearchRetry] = useState(0);
+  const searchKey = JSON.stringify([
+    searchQuery.trim(),
+    selectedAccountId,
+    selectedFolderId,
+    selectedFolderRole,
+    searchRetry,
+  ]);
   const [fetchError, setFetchError] = useState<{
     message: string;
     variant: ErrorBannerVariant;
@@ -234,11 +222,16 @@ export function MailList() {
     [selectedAccountId, selectedFolderId, selectedFolderRole],
   );
 
+  const activeRequest = useRef<AbortController | null>(null);
   const loadMessages = useCallback(async () => {
     if (!token) return;
+    activeRequest.current?.abort();
+    const request = new AbortController();
+    activeRequest.current = request;
     setLoading(true);
     try {
-      const mapped = await fetchMessagesForView(viewOpts);
+      const mapped = await fetchMessagesForView(viewOpts, request.signal);
+      if (request.signal.aborted) return;
       replaceMessagesForView(viewOpts, mapped);
       setFetchError(null);
       // A server-restored selection that the freshly loaded view doesn't
@@ -258,9 +251,9 @@ export function MailList() {
         if (row && row.unreadCount > 0) scheduleFolderRefresh();
       }
     } catch (err) {
-      setFetchError(resolveFetchError(err));
+      if (!request.signal.aborted) setFetchError(resolveFetchError(err));
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
   }, [token, viewOpts, replaceMessagesForView, resolveFetchError]);
 
@@ -269,36 +262,41 @@ export function MailList() {
 
     const q = searchQuery.trim();
     if (q.length >= 2) {
+      let current = true;
       const handle = window.setTimeout(() => {
         void (async () => {
-          setSearchLoading(true);
           try {
             const params = new URLSearchParams({ q });
             if (selectedAccountId !== ALL_ACCOUNTS) params.set('accountId', selectedAccountId);
             if (selectedFolderId) params.set('folderId', selectedFolderId);
             const data = await api<ApiMessage[]>(`/messages/search?${params}`);
+            if (!current) return;
             const mapped = data.map(mapApiMessage);
             for (const msg of mapped) upsertMessage(msg);
-            setSearchHits(mapped);
+            setSearchHits({ key: searchKey, ids: mapped.map((m) => m.id) });
             setFetchError(null);
           } catch (err) {
-            setSearchHits([]);
+            if (!current) return;
+            setSearchHits({ key: searchKey, ids: [] });
             setFetchError(resolveFetchError(err));
-          } finally {
-            setSearchLoading(false);
           }
         })();
       }, 280);
-      return () => window.clearTimeout(handle);
+      return () => {
+        current = false;
+        window.clearTimeout(handle);
+      };
     }
 
     // Folder/role view reload — a fetch effect synchronizing with the
     // server; loadMessages shows its loading state synchronously on purpose.
     // oxlint-disable-next-line set-state-in-effect
     void loadMessages();
+    return () => activeRequest.current?.abort();
   }, [
     token,
     searchQuery,
+    searchKey,
     selectedAccountId,
     selectedFolderId,
     selectedFolderRole,
@@ -309,20 +307,19 @@ export function MailList() {
 
   useEffect(() => {
     if (!token || searchQuery.trim().length >= 2) return;
-    const sub = syncEvents$.subscribe((ev) => {
-      if (ev.type !== 'sync_complete') return;
-      if (selectedAccountId !== ALL_ACCOUNTS && ev.accountId !== selectedAccountId) return;
-      void loadMessages();
-    });
+    const sub = mailRefreshes(
+      selectedAccountId === ALL_ACCOUNTS ? undefined : selectedAccountId,
+      selectedFolderId,
+    ).subscribe(() => void loadMessages());
     return () => sub.unsubscribe();
-  }, [token, searchQuery, selectedAccountId, loadMessages]);
+  }, [token, searchQuery, selectedAccountId, selectedFolderId, loadMessages]);
 
   // Search hits only apply while a query is active — masking the stored
   // hits during render keeps the exit-from-search path effect-free.
   const searching = Boolean(token) && searchQuery.trim().length >= 2;
-  const showSearchOrb = searching && searchLoading;
-  const activeHits = searching ? searchHits : null;
-  const source = activeHits ?? items;
+  const showSearchOrb = searching && searchHits?.key !== searchKey;
+  const activeHits = searching ? (showSearchOrb ? [] : searchHits?.ids) : null;
+  const source = activeHits?.flatMap((id) => (messages[id] ? [messages[id]] : [])) ?? items;
   const filtered = (listTab === 'unread' ? source.filter((item) => !item.isRead) : source).filter(
     (item) => !mutedMessageIds.includes(item.id),
   );
@@ -344,20 +341,28 @@ export function MailList() {
     };
   };
 
-  /** Apply a new selection and point the reader at the anchor conversation. */
+  /** In the full inbox, selecting a row for batch actions must never mark it read. */
   const commitSelection = (sel: ConversationSelection) => {
-    const anchorConvo = sel.anchor ? conversations.find((c) => c.key === sel.anchor) : undefined;
-    applyConversationSelection(sel, anchorConvo ? targetMessageId(anchorConvo) : null);
+    applyConversationSelection(sel, selectionReaderId(conversations, sel.anchor, !wide));
   };
 
-  // Gmail-style list navigation (j/k, o/Enter, u/Esc) plus multi-select
-  // chords (⌘A, shift+↑/↓). Esc collapses an active multi-selection to its
-  // anchor before falling back to the plain back behavior.
+  const openConversation = (convo: Conversation) => {
+    if (wide) setSelectedMessage(targetMessageId(convo));
+    else commitSelection(singleSelect(convo.key));
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector('[role="dialog"],[role="menu"]')) return;
+      if (
+        e.key === 'Enter' &&
+        e.target instanceof Element &&
+        e.target.closest('button, a, input, [role="button"]')
+      )
+        return;
       const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
       const selAction = matchMailSelectionShortcut(e, e.target, isMac);
-      if (selAction && conversations.length > 0) {
+      if (selAction && conversations.length > 0 && !(wide && selectedMessageId)) {
         e.preventDefault();
         if (selAction === 'select-all') {
           commitSelection(selectAll(visibleKeys));
@@ -369,10 +374,16 @@ export function MailList() {
         return;
       }
       const action = matchMailListShortcut(e, e.target);
-      if (!action || conversations.length === 0) return;
-      const currentIdx = Math.max(
-        0,
-        conversations.findIndex((c) => c.messages.some((m) => m.id === selectedMessageId)),
+      if (!action) return;
+      if (wide && action === 'back' && (selectedMessageId || currentSelection().keys.length)) {
+        e.preventDefault();
+        setSelectedMessage(null);
+        return;
+      }
+      if (!conversations.length) return;
+      const focusKey = currentSelection().focus;
+      const currentIdx = conversations.findIndex((c) =>
+        selectedMessageId ? c.messages.some((m) => m.id === selectedMessageId) : c.key === focusKey,
       );
       if (action === 'next' || action === 'prev') {
         e.preventDefault();
@@ -380,12 +391,12 @@ export function MailList() {
           action === 'next'
             ? Math.min(currentIdx + 1, conversations.length - 1)
             : Math.max(currentIdx - 1, 0);
-        commitSelection(singleSelect(conversations[idx].key));
+        openConversation(conversations[idx]);
       } else if (action === 'open') {
-        const current = conversations[currentIdx];
+        const current = conversations[Math.max(currentIdx, 0)];
         if (current && !current.messages.some((m) => m.id === selectedMessageId)) {
           e.preventDefault();
-          commitSelection(singleSelect(current.key));
+          openConversation(current);
         }
       } else if (action === 'back') {
         const sel = currentSelection();
@@ -406,7 +417,7 @@ export function MailList() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
     // oxlint-disable-next-line exhaustive-deps
-  }, [conversations, visibleKeys, selectedMessageId, setSelectedMessage]);
+  }, [conversations, visibleKeys, selectedMessageId, setSelectedMessage, wide]);
 
   // Selection pruning: conversations that left the view (archived, moved,
   // tab/filter change) drop out of the selection; the anchor falls back to
@@ -423,13 +434,12 @@ export function MailList() {
         : (keys[keys.length - 1] ?? null);
     const focus =
       s.selectionFocusKey && visible.has(s.selectionFocusKey) ? s.selectionFocusKey : anchor;
-    const anchorConvo = anchor ? conversations.find((c) => c.key === anchor) : undefined;
     // oxlint-disable-next-line set-state-in-effect
     s.applyConversationSelection(
       { keys, anchor, focus },
-      anchorConvo ? targetMessageId(anchorConvo) : null,
+      selectionReaderId(conversations, anchor, !wide),
     );
-  }, [conversations, visibleKeys]);
+  }, [conversations, visibleKeys, wide]);
 
   // Interleave sticky day-group headers (Today / Yesterday / This week …).
   const listRows = useMemo(() => {
@@ -439,20 +449,20 @@ export function MailList() {
     let lastKey: GroupKey | '' = '';
     for (const convo of conversations) {
       const k = dayGroupKey(convo.latest.date);
-      if (k !== lastKey) {
+      if (!wide && k !== lastKey) {
         rows.push({ type: 'header', key: k });
         lastKey = k;
       }
       rows.push({ type: 'convo', convo });
     }
     return rows;
-  }, [conversations]);
+  }, [conversations, wide]);
 
-  if (loading && filtered.length === 0 && !fetchError) {
+  if (!searching && loading && filtered.length === 0 && !fetchError) {
     return <ListSkeletonRows label={t(locale, 'common.loading')} />;
   }
 
-  if (filtered.length === 0 && !fetchError) {
+  if (filtered.length === 0 && !fetchError && !showSearchOrb) {
     const isSearch = activeHits !== null;
     return (
       <EmptyState
@@ -480,7 +490,8 @@ export function MailList() {
           retryLabel={t(locale, 'common.retry')}
           onRetry={() => {
             if (searchQuery.trim().length >= 2) {
-              setSearchHits(null);
+              setFetchError(null);
+              setSearchRetry((n) => n + 1);
             } else {
               void loadMessages();
             }
@@ -492,6 +503,27 @@ export function MailList() {
           {actionError}
         </div>
       ) : null}
+      {wide && conversations.length > 0 && (
+        <div className="flex h-10 shrink-0 items-center border-b bg-muted/80 pl-3 pr-5">
+          <SelectionBox
+            label={t(locale, 'shortcuts.selectAll')}
+            checked={selectedConvos.length === conversations.length}
+            partial={selectedConvos.length > 0 && selectedConvos.length < conversations.length}
+            onChange={() =>
+              commitSelection(
+                selectedConvos.length === conversations.length
+                  ? EMPTY_SELECTION
+                  : selectAll(visibleKeys),
+              )
+            }
+          />
+          {selectedConvos.length ? (
+            <BulkActionBar convos={selectedConvos} onError={setActionError} />
+          ) : (
+            <MailboxColumns />
+          )}
+        </div>
+      )}
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col">
           {listRows.map((row) => {
@@ -499,7 +531,7 @@ export function MailList() {
               return (
                 <div
                   key={`h-${row.key}`}
-                  className="sticky top-0 z-10 -mx-0 bg-background/85 px-4 pt-3 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground backdrop-blur-sm"
+                  className="sticky top-0 z-10 bg-background px-5 pt-3 pb-2 text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground"
                 >
                   {t(locale, `mail.${row.key}`)}
                 </div>
@@ -510,27 +542,40 @@ export function MailList() {
             const account = accounts.find((a) => a.id === item.accountId);
             const accountLabel = account?.displayName || account?.emailAddress;
             const labels = messageLabels(item);
-            const fromLabel = item.from.name ?? item.from.email;
+            const fromLabel = item.from.name || item.from.email;
             const isSelected =
               selectedConversationKeys.length > 0
                 ? selectedConversationKeys.includes(convo.key)
                 : convo.messages.some((m) => m.id === selectedMessageId);
             const isUnread = convo.unreadCount > 0;
-            let relative = '';
-            try {
-              relative = formatDistanceToNow(new Date(item.date), {
-                addSuffix: true,
-                locale: locale === 'zh' ? zhCN : undefined,
-              });
-            } catch {
-              relative = item.date;
-            }
+            const timestamp = formatMailDate(
+              item.date,
+              locale,
+              isToday(item.date) ? 'time' : 'day',
+            );
             const snippet = (item.snippet || '').replace(/\s+/g, ' ').trim();
             const subjectNorm = (item.subject || '').replace(/\s+/g, ' ').trim();
             const showSnippet =
               snippet.length > 0 &&
               (subjectNorm.length === 0 || !snippet.startsWith(subjectNorm.slice(0, 60)));
-            const hasAttachments = (item.attachments ?? []).some((a) => !a.isInline);
+            const hasAttachments =
+              item.attachments?.some((a) => !a.isInline) ?? item.hasAttachments;
+            const onOpen = (e: React.MouseEvent) => {
+              const sel = currentSelection();
+              if (e.shiftKey && (e.metaKey || e.ctrlKey)) {
+                commitSelection(applyCmdShiftClick(sel, visibleKeys, convo.key));
+              } else if (e.shiftKey) {
+                commitSelection(applyShiftClick(sel, visibleKeys, convo.key));
+              } else if (e.metaKey || e.ctrlKey) {
+                commitSelection(toggleKey(sel, convo.key));
+              } else {
+                openConversation(convo);
+              }
+            };
+            const onContext = () => {
+              if (!currentSelection().keys.includes(convo.key))
+                commitSelection(singleSelect(convo.key));
+            };
             const quickAction = (e: React.MouseEvent, action: 'archive' | 'trash') => {
               e.stopPropagation();
               void (async () => {
@@ -565,146 +610,157 @@ export function MailList() {
                   }
                   onActionError={setActionError}
                 >
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    className={cn(
-                      'group relative flex w-full cursor-pointer gap-3 border-b border-border/60 px-4 py-2 text-left text-sm transition-[background-color,box-shadow] duration-150 ease-out-quart select-none hover:bg-accent/40',
-                      isSelected &&
-                        'bg-secondary shadow-[inset_2px_0_0_var(--color-foreground)] hover:bg-secondary',
-                    )}
-                    onClick={(e) => {
-                      const sel = currentSelection();
-                      if (e.shiftKey && (e.metaKey || e.ctrlKey)) {
-                        commitSelection(applyCmdShiftClick(sel, visibleKeys, convo.key));
-                      } else if (e.shiftKey) {
-                        commitSelection(applyShiftClick(sel, visibleKeys, convo.key));
-                      } else if (e.metaKey || e.ctrlKey) {
-                        commitSelection(toggleKey(sel, convo.key));
-                      } else {
-                        commitSelection(singleSelect(convo.key));
-                      }
-                    }}
-                    onContextMenu={() => {
-                      // Apple Mail: right-click inside the selection keeps it;
-                      // right-click elsewhere collapses the selection to that row.
-                      if (!currentSelection().keys.includes(convo.key)) {
-                        commitSelection(singleSelect(convo.key));
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (
-                        (e.key === 'Enter' || e.key === ' ') &&
-                        !e.shiftKey &&
-                        !e.metaKey &&
-                        !e.ctrlKey
-                      ) {
-                        e.preventDefault();
-                        commitSelection(singleSelect(convo.key));
-                      }
-                    }}
-                  >
+                  {wide ? (
+                    <div onContextMenu={onContext}>
+                      <MailboxRow
+                        convo={convo}
+                        checked={isSelected}
+                        account={showAccountBadge ? accountLabel : undefined}
+                        labels={labels}
+                        timestamp={timestamp}
+                        snippet={showSnippet ? snippet : ''}
+                        onOpen={onOpen}
+                        onToggle={() => commitSelection(toggleKey(currentSelection(), convo.key))}
+                        onError={setActionError}
+                      />
+                    </div>
+                  ) : (
                     <div
-                      role="toolbar"
-                      aria-label={t(locale, 'mail.messageActions')}
-                      className="absolute right-2 top-1/2 z-10 flex -translate-y-1/2 items-center gap-1 rounded-lg bg-background/95 p-1 opacity-0 shadow-none ring-1 ring-border/60 transition-opacity duration-100 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
-                      onClick={(e) => e.stopPropagation()}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isSelected}
+                      className={cn(
+                        'focus-ring group relative flex w-full cursor-pointer gap-1.5 border-b border-border/75 pl-1.5 pr-5 py-3 text-left text-sm transition-[background-color,box-shadow] duration-150 ease-out-quart select-none hover:bg-accent/40 focus-visible:ring-inset',
+                        isSelected && 'bg-sidebar-accent hover:bg-sidebar-accent',
+                      )}
+                      onClick={onOpen}
+                      onContextMenu={onContext}
+                      onKeyDown={(e) => {
+                        if (
+                          (e.key === 'Enter' || e.key === ' ') &&
+                          !e.shiftKey &&
+                          !e.metaKey &&
+                          !e.ctrlKey
+                        ) {
+                          e.preventDefault();
+                          commitSelection(singleSelect(convo.key));
+                        }
+                      }}
                     >
-                      <button
-                        type="button"
-                        className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        title={t(locale, 'mail.archive')}
-                        aria-label={t(locale, 'mail.archive')}
-                        onClick={(e) => quickAction(e, 'archive')}
+                      {isUnread && <span className="sr-only">{t(locale, 'mail.unread')}</span>}
+                      <div
+                        role="toolbar"
+                        aria-label={t(locale, 'mail.messageActions')}
+                        className="absolute right-2 top-1 z-10 flex items-center gap-1 rounded bg-background p-0.5 opacity-0 shadow-none ring-1 ring-border/60 transition-opacity duration-100 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <Archive className="size-4" aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        title={t(locale, 'mail.moveToTrash')}
-                        aria-label={t(locale, 'mail.moveToTrash')}
-                        onClick={(e) => quickAction(e, 'trash')}
-                      >
-                        <Trash2 className="size-4" aria-hidden />
-                      </button>
-                    </div>
-                    <div className="flex w-3 shrink-0 items-start justify-center pt-1.5">
-                      {convo.anyReplied ? (
-                        <CornerUpLeft
-                          className={cn('h-3 w-3', 'text-ter-foreground')}
-                          aria-hidden
-                        />
-                      ) : isUnread ? (
-                        <span className="size-1.5 rounded-full bg-unread" aria-hidden />
-                      ) : null}
-                    </div>
-                    <ListAvatar email={item.from.email} label={fromLabel} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <div className={cn('min-w-0 truncate', isUnread && 'font-semibold')}>
-                          {fromLabel}
+                        <button
+                          type="button"
+                          className="focus-ring flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                          title={t(locale, 'mail.archive')}
+                          aria-label={t(locale, 'mail.archive')}
+                          onClick={(e) => quickAction(e, 'archive')}
+                        >
+                          <Archive className="size-4" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          className="focus-ring flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                          title={t(locale, 'mail.moveToTrash')}
+                          aria-label={t(locale, 'mail.moveToTrash')}
+                          onClick={(e) => quickAction(e, 'trash')}
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                        </button>
+                      </div>
+                      <div className="flex w-2 shrink-0 items-start justify-center pt-2">
+                        {convo.anyReplied ? (
+                          <CornerUpLeft
+                            className={cn('h-3 w-3', 'text-ter-foreground')}
+                            aria-hidden
+                          />
+                        ) : isUnread ? (
+                          <span className="size-1.5 rounded-full bg-unread" aria-hidden />
+                        ) : null}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <div
+                            className={cn(
+                              'min-w-0 truncate text-[14px]',
+                              isUnread ? 'font-semibold' : 'font-medium',
+                            )}
+                          >
+                            {fromLabel}
+                          </div>
+                          {convo.anyStarred && (
+                            <Star
+                              role="img"
+                              aria-label={t(locale, 'nav.starred')}
+                              className="size-3.5 shrink-0 fill-amber-400 text-amber-500"
+                            />
+                          )}
+                          {convo.messages.length > 1 ? (
+                            <span
+                              className="shrink-0 rounded-full border border-border px-1.5 text-[11px] leading-4 tabular-nums text-muted-foreground"
+                              aria-label={t(locale, 'mail.conversationCount', {
+                                count: convo.messages.length,
+                              })}
+                            >
+                              {convo.messages.length}
+                            </span>
+                          ) : null}
+                          {showAccountBadge && accountLabel ? (
+                            <Badge
+                              variant="outline"
+                              className="max-w-[26%] shrink truncate rounded-md px-1.5 py-0 text-[11px] font-normal"
+                            >
+                              {accountLabel}
+                            </Badge>
+                          ) : null}
+                          <div
+                            className={cn(
+                              'ml-auto shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground group-hover:opacity-0',
+                            )}
+                          >
+                            {timestamp}
+                          </div>
                         </div>
-                        {convo.messages.length > 1 ? (
-                          <span
-                            className="shrink-0 rounded-full border border-border px-1.5 text-[11px] leading-4 tabular-nums text-muted-foreground"
-                            aria-label={t(locale, 'mail.conversationCount', {
-                              count: convo.messages.length,
-                            })}
-                          >
-                            {convo.messages.length}
-                          </span>
-                        ) : null}
-                        {showAccountBadge && accountLabel ? (
-                          <Badge
-                            variant="outline"
-                            className="max-w-[8rem] shrink-0 truncate rounded-md px-1.5 py-0 text-[11px] font-normal"
-                          >
-                            {accountLabel}
-                          </Badge>
-                        ) : null}
                         <div
                           className={cn(
-                            'ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground transition-opacity group-hover:opacity-0',
+                            'mt-0.5 truncate text-sm leading-snug',
+                            isUnread ? 'font-medium text-foreground' : 'text-foreground/90',
                           )}
                         >
-                          {relative}
+                          {item.subject || t(locale, 'mail.noSubject')}
                         </div>
+                        {showSnippet ? (
+                          <div className="mt-0.5 flex items-center gap-1 text-[13px] leading-5 text-muted-foreground">
+                            {hasAttachments ? (
+                              <Paperclip
+                                className="size-3 shrink-0 text-ter-foreground"
+                                aria-hidden
+                              />
+                            ) : null}
+                            <span className="min-w-0 truncate">{snippet.slice(0, 160)}</span>
+                          </div>
+                        ) : null}
+                        {labels.length ? (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {labels.map((label) => (
+                              <Badge
+                                key={label}
+                                variant={getBadgeVariantFromLabel(label)}
+                                className="rounded-md"
+                              >
+                                {label}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
-                      <div
-                        className={cn(
-                          'mt-0.5 truncate text-[13px] leading-snug',
-                          isUnread ? 'font-medium text-foreground' : 'text-foreground/90',
-                        )}
-                      >
-                        {item.subject || '—'}
-                      </div>
-                      {showSnippet ? (
-                        <div className="mt-0.5 flex items-center gap-1 text-xs leading-snug text-muted-foreground">
-                          {hasAttachments ? (
-                            <Paperclip
-                              className="size-3 shrink-0 text-ter-foreground"
-                              aria-hidden
-                            />
-                          ) : null}
-                          <span className="min-w-0 truncate">{snippet.slice(0, 160)}</span>
-                        </div>
-                      ) : null}
-                      {labels.length ? (
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          {labels.map((label) => (
-                            <Badge
-                              key={label}
-                              variant={getBadgeVariantFromLabel(label)}
-                              className="rounded-md"
-                            >
-                              {label}
-                            </Badge>
-                          ))}
-                        </div>
-                      ) : null}
                     </div>
-                  </div>
+                  )}
                 </ConversationContextMenu>
               </DraggableConversationRow>
             );

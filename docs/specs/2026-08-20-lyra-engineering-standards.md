@@ -32,6 +32,9 @@ Rules:
 
 ## Robustness
 
+- Use `media::guarded_get` for untrusted public media and calendar feed URLs. Keep each connection bound to the validated addresses and recheck each redirect. Bound streamed and decompressed payloads.
+- Discard a panicked job future, release its sync slot and record a generic failure. Require explicit review before retrying a send with unknown delivery status.
+
 - Sync must be **idempotent** and safe to resume after crash or network loss.
 - Use typed errors with recovery paths at protocol and sync seams.
 - Surface actionable UI states via XState / RxJS — not ad-hoc toast spam from scattered `catch` blocks.
@@ -43,6 +46,7 @@ Rules:
 
 - Extend the [shadcn mail](https://v3.shadcn.com/examples/mail) UI; do not redesign mail chrome from scratch.
 - All user-visible copy through i18n (**en** + **zh**).
+- Fetch full mail bodies from the detail endpoint before rendering or quoting. Lists carry snippets. Apply the effective image policy to the sandboxed document before parsing sender HTML, including stylesheets and inline CSS.
 - **Zustand** — UI/domain data views read and write.
 - **XState** — multi-step flows (onboarding, auth, account setup, sync lifecycle).
 - **RxJS** — long-lived async pipelines, retries, backpressure, error recovery.
@@ -52,18 +56,19 @@ Rules:
 ## Backend
 
 - Axum handlers stay thin; business logic lives in modules behind seams.
-- Migrations and schema must work on both **SQLite** and **PostgreSQL**.
-- Data access goes through SeaORM 2.0 entities (`backend/src/entities/`) — the CI postgres job enforces the dual-DB invariant on every PR; dialect-specific raw SQL is allowed only for FTS and engine-unique statements, behind an explicit backend tag.
+- Migrations and schema must work on **SQLite**, **PostgreSQL** and **MySQL**. Use `make migration name=...` and commit matching forward and reverse files. Preserve applied migration checksums.
+- Data access goes through SeaORM 2.0 entities (`backend/src/entities/`) — the CI PostgreSQL and MySQL jobs run live roundtrips on every PR; dialect-specific raw SQL is allowed only for FTS and engine-unique statements, behind an explicit backend tag.
 - Shape data for single-user now, with ownership keys (or equivalent) so multi-user can land later — without building multi-user UX in v1.
 
-### Dual-DB dialect rules (learned the hard way)
+### Database dialect rules
 
 SQLite's loose typing forgives SQL that PostgreSQL refuses to even prepare. Every statement touching these shapes must be written dialect-safe from the start, and any new sync/storage seam function gets a `sync::store::postgres_live`-style roundtrip (`#[ignore = "needs postgres"]`, run by the CI postgres job):
 
-- **JSON columns** (`from_address`, `to_addresses`, `cc_addresses`, `flags`, … — JSONB on PG, TEXT on SQLite) must be wrapped in `CAST(col AS text)` before any text operator (`LIKE`, `= ''`). Raw `col LIKE` is a prepare-time `operator does not exist: jsonb ~~ text`.
+- **JSON columns** (`from_address`, `to_addresses`, `cc_addresses`, `flags`, … — JSONB on PG, TEXT on SQLite and MySQL) must be wrapped in `CAST(col AS text)` before any text operator (`LIKE`, `= ''`). Raw `col LIKE` is a prepare-time `operator does not exist: jsonb ~~ text`.
+- **Substring search** uses bound patterns with escaped wildcard characters. Test non-ASCII terms and JSON sender fields against PostgreSQL. Use `CAST(... AS CHAR)` for MySQL text casts.
 - **`ON CONFLICT … DO UPDATE` bodies**: every current-row column reference must be table-qualified (`"message"."subject"`); a bare reference is ambiguous against `excluded` on PostgreSQL. SQLite accepts the qualified form for the current row.
-- **UUID id columns** bind and decode dialect-aware: writes via `id_value()` (TEXT on SQLite, native Uuid on PG); reads via `CAST(id AS text)` projections or the `tx_fetch_id`-style per-pool decode — never a raw `try_get::<String>` on an id column.
-- Timestamps on the `jobs` table stay TEXT on both dialects; do not "normalize" them to native timestamps.
+- **UUID id columns** bind and decode dialect-aware: writes via `id_value()` (TEXT on SQLite, VARCHAR on MySQL, native Uuid on PG); reads via `CAST(id AS text)` projections or the `tx_fetch_id`-style per-pool decode — never a raw `try_get::<String>` on an id column.
+- Timestamps on the `jobs` table stay TEXT on all three dialects; do not "normalize" them to native timestamps.
 
 ## Protocol standards compliance
 

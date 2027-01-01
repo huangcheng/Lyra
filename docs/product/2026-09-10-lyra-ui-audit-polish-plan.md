@@ -8,6 +8,31 @@ Contacts, Dashboard, Settings, Login at 1680px in both themes.
 
 This is an audit + plan, not a fix pass. Each finding names its fix path.
 
+## Progress log
+
+**2026-09-15 — Immediate group landed.**
+
+- **H1 done.** Shared `.focus-ring` utility added in `index.css` (`focus-visible:ring-2
+  ring-foreground/25`) and swept onto every hand-rolled interactive element:
+  mail conversation rows (inset ring), sidebar nav/folder/account/rail rows,
+  calendar event chips + day cells + month/year labels, contacts list/book/letter
+  rows, quick-action toolbar, message-card actions, compose toolbar, settings
+  toggles, and all other raw `<button>`s outside `ui/` (~50 elements).
+- **H3 done (≤10.5px part).** All 27 spots at ≤10.5px re-typed: labels/metadata
+  now 11px; numeric badges (unread count, attachment count, now-time pill) 10px
+  with tabular-nums per the floor rule.
+- **M1 done.** `--on-unread` token added (light + dark) and all five
+  `text-[#1a1b1f]` literals swapped to `text-on-unread`; the app-rail unread
+  badge moved off `text-white` (2.7:1) onto `text-on-unread` (5.4:1).
+  `--handle-hover` token replaces the `#c8c9cd` literal in `resizable.tsx`.
+- **H2 partially done (24px floor).** The 20px `size-5` chevron buttons now have
+  28px hit areas (`after:-inset-1`); contacts letter-rail buttons expanded.
+  Remaining: coarse-pointer 40px hit areas (`useMediaQuery` work) and the
+  `icon-sm`/`icon-md` control-size token codemod.
+- Verified: `npm run check` (tsc + oxlint + prettier) green, 315 vitest tests
+  pass, production build compiles.
+
+
 ## Anti-patterns verdict
 
 **Passes the AI-slop test.** No gradient text, no glassmorphism, no neon-on-dark,

@@ -100,7 +100,7 @@ function DetailField({
     <div className="flex gap-3">
       <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
-        <p className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+        <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
           {label}
         </p>
         <div className="mt-1 space-y-1 text-[13.5px]">{children}</div>
@@ -241,7 +241,7 @@ export function ContactsPage() {
         <button
           type="button"
           className={cn(
-            'mt-2 flex items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-accent',
+            'focus-ring mt-2 flex items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-accent',
             bookFilter === 'all' && 'bg-accent font-medium',
           )}
           onClick={() => setBookFilter('all')}
@@ -256,7 +256,7 @@ export function ContactsPage() {
         {booksByAccount.map(([accountId, accountBooks]) => (
           <div key={accountId} className="mt-3 space-y-0.5">
             <p
-              className="truncate px-2.5 pb-1 text-[10.5px] font-medium tracking-wide text-muted-foreground/80"
+              className="truncate px-2.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground/80"
               title={accountLabels[accountId] ?? accountId}
             >
               {accountLabels[accountId] ?? accountId}
@@ -272,7 +272,7 @@ export function ContactsPage() {
                   key={`${b.accountId}:${b.addressbookUrl}`}
                   type="button"
                   className={cn(
-                    'flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-accent',
+                    'focus-ring flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-accent',
                     active && 'bg-accent font-medium',
                   )}
                   onClick={() =>
@@ -315,20 +315,21 @@ export function ContactsPage() {
         </Button>
       </aside>
 
-      <AddContactDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        accountIds={carddavAccountIds}
-        accountLabels={accountLabels}
-        defaultAccountId={booksByAccount[0]?.[0] ?? carddavAccountIds[0]}
-        onCreated={(id) => {
-          void (async () => {
-            const data = await api<Contact[]>('/contacts?limit=500');
-            setContacts(data);
-            setSelectedId(id);
-          })();
-        }}
-      />
+      {addOpen && (
+        <AddContactDialog
+          onOpenChange={setAddOpen}
+          accountIds={carddavAccountIds}
+          accountLabels={accountLabels}
+          defaultAccountId={booksByAccount[0]?.[0] ?? carddavAccountIds[0]}
+          onCreated={(id) => {
+            void (async () => {
+              const data = await api<Contact[]>('/contacts?limit=500');
+              setContacts(data);
+              setSelectedId(id);
+            })();
+          }}
+        />
+      )}
 
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b px-5">
@@ -383,7 +384,7 @@ export function ContactsPage() {
               ) : (
                 groups.map((g) => (
                   <div key={g.letter} data-letter={g.letter}>
-                    <div className="sticky top-0 z-10 border-b border-border/60 bg-background/95 px-4 py-1 pr-7 text-[10.5px] font-medium text-muted-foreground backdrop-blur">
+                    <div className="sticky top-0 z-10 border-b border-border/60 bg-background/95 px-4 py-1 pr-7 text-[11px] font-medium text-muted-foreground backdrop-blur">
                       {g.letter}
                     </div>
                     {g.contacts.map((contact) => (
@@ -391,7 +392,7 @@ export function ContactsPage() {
                         key={contact.id}
                         type="button"
                         className={cn(
-                          'flex w-full items-center gap-3 px-4 py-2 pr-7 text-left transition-colors hover:bg-accent',
+                          'focus-ring flex w-full items-center gap-3 px-4 py-2 pr-7 text-left transition-colors hover:bg-accent focus-visible:ring-inset',
                           selectedId === contact.id && 'bg-accent',
                         )}
                         onClick={() => setSelectedId(contact.id)}
@@ -444,7 +445,7 @@ export function ContactsPage() {
                     key={letter}
                     type="button"
                     data-index-letter={letter}
-                    className="flex h-[1.05em] w-4 items-center justify-center text-[9px] leading-none font-medium text-muted-foreground hover:text-foreground"
+                    className="focus-ring relative flex h-[1.05em] w-4 items-center justify-center rounded text-[10px] leading-none font-medium text-muted-foreground after:absolute after:-inset-x-1 after:-inset-y-0.5 hover:text-foreground"
                     onClick={() => jumpToLetter(letter)}
                   >
                     {letter}
@@ -534,14 +535,12 @@ export function ContactsPage() {
 
 /** Fastmail-style create dialog: VCARD fields, saved via CardDAV PUT. */
 function AddContactDialog({
-  open,
   onOpenChange,
   accountIds,
   accountLabels,
   defaultAccountId,
   onCreated,
 }: {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   accountIds: string[];
   accountLabels: Record<string, string>;
@@ -556,18 +555,6 @@ function AddContactDialog({
   const [organisation, setOrganisation] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setAccountId(defaultAccountId ?? accountIds[0] ?? '');
-      setDisplayName('');
-      setEmail('');
-      setPhone('');
-      setOrganisation('');
-      setError(null);
-      setBusy(false);
-    }
-  }, [open, defaultAccountId, accountIds]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -595,7 +582,7 @@ function AddContactDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t(locale, 'contacts.newTitle')}</DialogTitle>

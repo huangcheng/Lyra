@@ -530,22 +530,61 @@ pub async fn process_job(
     let span = tracing::Span::current();
     span.record("job_id", &job.id);
     span.record("kind", job.payload.kind_name());
+    use futures_util::FutureExt;
+    use std::panic::AssertUnwindSafe;
+
+    let sync_account = if let JobPayload::SyncAccount { account_id, .. } = &job.payload {
+        if !inflight.try_begin(account_id).await {
+            return revert_pending(&state.db, &job.id).await;
+        }
+        Some(account_id)
+    } else {
+        None
+    };
+
+    // The failed future is discarded. Never retry a panicking send here:
+    // its provider may already have accepted the message.
+    let outcome = AssertUnwindSafe(dispatch_job(state, &job))
+        .catch_unwind()
+        .await;
+    if let Some(account_id) = sync_account {
+        inflight.finish(account_id).await;
+    }
+    if let Ok(result) = outcome {
+        return result;
+    }
+
+    let category = "job worker panicked";
+    tracing::error!(job_id = %job.id, kind = job.payload.kind_name(), "job worker panicked");
+    if let Some(account_id) = sync_account {
+        state.app.events.emit(crate::kernel::AppEvent::SyncError {
+            account_id: account_id.clone(),
+            error: category.into(),
+        });
+    }
+    mark_failed(&state.db, &job.id, category, None).await?;
+    if matches!(
+        job.payload,
+        JobPayload::ExportBackup { .. } | JobPayload::ImportBackup { .. }
+    ) {
+        write_backup_failure_report(state.kv(), &job.id, &BackupError::Internal(category.into()))
+            .await;
+    }
+    Ok(())
+}
+
+async fn dispatch_job(state: &AuthState, job: &ClaimedJob) -> Result<(), sqlx::Error> {
     let db = &state.db;
     let app: &App = &state.app;
-    match job.payload {
+    match &job.payload {
         JobPayload::SyncAccount {
             account_id,
             user_id,
         } => {
-            if !inflight.try_begin(&account_id).await {
-                revert_pending(db, &job.id).await?;
-                return Ok(());
-            }
             app.events.emit(crate::kernel::AppEvent::SyncStarted {
                 account_id: account_id.clone(),
             });
-            let result = crate::sync::run_account_sync(db, app, &user_id, &account_id).await;
-            inflight.finish(&account_id).await;
+            let result = crate::sync::run_account_sync(db, app, user_id, account_id).await;
             match result {
                 Ok(_) => {
                     app.events.emit(crate::kernel::AppEvent::SyncComplete {
@@ -580,7 +619,7 @@ pub async fn process_job(
                     message::Column::SnoozedUntil,
                     Expr::val(Value::ChronoDateTimeUtc(None)),
                 )
-                .filter(message::Column::Id.eq(fk_id_value(db, &message_id)?))
+                .filter(message::Column::Id.eq(fk_id_value(db, message_id)?))
                 .exec(&db.orm())
                 .await
                 .map_err(orm_err)?;
@@ -590,16 +629,16 @@ pub async fn process_job(
             account_id,
             outbound,
         } => {
-            handle_send_message(db, app, &job.id, &account_id, &outbound).await?;
+            handle_send_message(db, app, &job.id, account_id, outbound).await?;
         }
         JobPayload::ExportBackup {
             user_id,
             artifact_id,
             password_wrapped,
         } => {
-            let result = match unwrap_backup_password(db, &user_id, &password_wrapped).await {
+            let result = match unwrap_backup_password(db, user_id, password_wrapped).await {
                 Ok(password) => {
-                    crate::backup::export::run(state, &user_id, &job.id, &artifact_id, &password)
+                    crate::backup::export::run(state, user_id, &job.id, artifact_id, &password)
                         .await
                 }
                 Err(err) => {
@@ -616,10 +655,9 @@ pub async fn process_job(
             upload_id,
             password_wrapped,
         } => {
-            let result = match unwrap_backup_password(db, &user_id, &password_wrapped).await {
+            let result = match unwrap_backup_password(db, user_id, password_wrapped).await {
                 Ok(password) => {
-                    crate::backup::import::run(state, &user_id, &job.id, &upload_id, &password)
-                        .await
+                    crate::backup::import::run(state, user_id, &job.id, upload_id, &password).await
                 }
                 Err(err) => {
                     // `run` never started, so it could not write the failure
@@ -1101,6 +1139,56 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(status, "pending");
+    }
+
+    struct PanickingReceive;
+
+    #[async_trait]
+    impl ReceivePlugin for PanickingReceive {
+        fn id(&self) -> &'static str {
+            "imap"
+        }
+        async fn sync_account(&self, _ctx: &SyncCtx) -> Result<SyncOutcome, SyncError> {
+            panic!("synthetic plugin failure")
+        }
+    }
+
+    #[tokio::test]
+    async fn panic_fails_job_without_leaving_account_busy() {
+        let db = test_pool().await;
+        let (user_id, account_id, _) = seed_account_with_cursor(&db).await;
+        let now = "2026-08-22T00:00:00+00:00";
+        let mut app = App::new();
+        app.register_receive(Arc::new(PanickingReceive));
+        let payload = JobPayload::SyncAccount {
+            account_id: account_id.clone(),
+            user_id,
+        };
+        let id = enqueue(&db, &payload, now).await.unwrap();
+        let job = claim_due(&db, now).await.unwrap().unwrap();
+        let mut events = app.events.subscribe();
+        let (state, _dir) = test_state(&db, app);
+        let inflight = InFlight::new();
+        let sem = Arc::new(Semaphore::new(1));
+        let permit = sem.clone().try_acquire_owned().unwrap();
+        process_job(&state, &inflight, permit, job).await.unwrap();
+        assert_eq!(sem.available_permits(), 1);
+        assert!(!inflight.contains(&account_id).await);
+        assert!(matches!(
+            events.try_recv(),
+            Ok(crate::kernel::AppEvent::SyncStarted { .. })
+        ));
+        assert!(matches!(
+            events.try_recv(),
+            Ok(crate::kernel::AppEvent::SyncError { .. })
+        ));
+        let row: (String, String, Option<String>) =
+            sqlx::query_as("SELECT status, last_error, last_error_detail FROM jobs WHERE id = ?")
+                .bind(id)
+                .fetch_one(sqlite_pool(&db))
+                .await
+                .unwrap();
+        assert_eq!(row, ("failed".into(), "job worker panicked".into(), None));
     }
 
     #[tokio::test]

@@ -111,7 +111,7 @@ pub enum AuthError {
     Conflict(String),
     #[error("{0}")]
     Internal(String),
-    /// Crypto failures carry deliberate operator guidance (never key material).
+    /// May contain storage or credential decoding details. Mask at the HTTP boundary.
     #[error("{0}")]
     Crypto(CryptoError),
 }
@@ -153,11 +153,11 @@ impl AuthError {
 impl IntoResponse for AuthError {
     fn into_response(self) -> axum::response::Response {
         let status = self.status();
-        (
-            status,
-            Json(ApiErrorBody::new(self.to_string(), self.error_code())),
-        )
-            .into_response()
+        let message = match &self {
+            Self::Crypto(_) => "internal error".to_owned(),
+            _ => self.to_string(),
+        };
+        (status, Json(ApiErrorBody::new(message, self.error_code()))).into_response()
     }
 }
 

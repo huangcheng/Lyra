@@ -26,6 +26,16 @@ static IMG_TAG_RE: LazyLock<Regex> =
 static SRC_ATTR_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?is)\bsrc\s*=\s*['"]([^'"]*)['"]"#).expect("src attr regex"));
 
+/// Effective permissions for the rendered HTML, including CSS resources
+/// that cannot be classified by the image tag rewriter.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum RemoteImagePolicy {
+    Block,
+    Proxy,
+    Direct,
+}
+
 /// Per-user privacy settings stored in kv.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -352,7 +362,7 @@ pub fn should_allow_remote(
             return true;
         }
     }
-    settings.remote_images != DEFAULT_REMOTE_IMAGES
+    settings.remote_images == "proxy"
 }
 
 pub fn routes() -> Router<AuthState> {

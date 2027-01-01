@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <path d="M 0 2.5 L 2 0 L 4 2.5 L 6 0 L 8 2.5 L 10 0 L 12 2.5 L 14 0 L 16 2.5 L 18 0 L 20 2.5 L 22 0 L 24 2.5 L 26 0 L 28 2.5 L 30 0 L 32 2.5 L 32 4.5 L 29.5 6.5 L 32 8.5 L 29.5 10.5 L 32 12.5 L 29.5 14.5 L 32 16.5 L 29.5 18.5 L 32 20.5 L 29.5 22.5 L 32 24.5 L 29.5 26.5 L 32 28.5 L 29.5 30.5 L 32 32.5 L 29.5 34.5 L 27.5 32 L 25.5 29.5 L 23.5 32 L 21.5 29.5 L 19.5 32 L 17.5 29.5 L 15.5 32 L 13.5 29.5 L 11.5 32 L 9.5 29.5 L 7.5 32 L 5.5 29.5 L 3.5 32 L 1.5 29.5 L -0.5 32 L -2.5 29.5 L 2.5 27.5 L 0 25.5 L 2.5 23.5 L 0 21.5 L 2.5 19.5 L 0 17.5 L 2.5 15.5 L 0 13.5 L 2.5 11.5 L 0 9.5 L 2.5 7.5 L 0 5.5 L 2.5 3.5 L 0 1.5 L 2.5 -0.5 L 0 -2.5 Z" fill="#1D1B17"/>
-  <text x="16" y="21.5" text-anchor="middle" fill="#FFFFFF"
-        font-family="Georgia, 'Times New Roman', Times, serif" font-size="18" font-weight="400">L</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <g fill="#ba4026" transform="translate(8 5) scale(.885) skewX(-10)">
+    <path d="M3 13 11 9V36Q11 51 26 51H52L48 59H26Q3 59 3 36Z"/>
+    <path d="M15 8 23 4V34Q23 39 28 39H58L54 47H27Q15 47 15 35Z"/>
+    <path d="M27 4 35 0V27H64L60 35H27Z"/>
+  </g>
 </svg>

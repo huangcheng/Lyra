@@ -365,7 +365,7 @@ function PimDialogForm({ account, open, onOpenChange, onChanged }: PimDialogForm
         <div className="flex min-w-0 flex-col gap-3">
           <button
             type="button"
-            className="flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-foreground"
+            className="focus-ring flex items-center gap-1 rounded-md text-[12.5px] text-muted-foreground hover:text-foreground"
             onClick={() => setAdvanced((v) => !v)}
           >
             {advanced ? (

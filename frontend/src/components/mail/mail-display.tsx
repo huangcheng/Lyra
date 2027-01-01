@@ -7,21 +7,16 @@
  * actions act on the selected message; reply/forward open the composer.
  */
 
-import { addDays, addHours, format, nextSaturday } from 'date-fns';
+import { addDays, addHours, nextSaturday } from 'date-fns';
 import {
   Archive,
-  ArchiveX,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
   FolderInput,
   Forward,
-  Copy,
-  CalendarPlus,
-  Inbox,
-  ShieldQuestion,
-  MoreVertical,
+  MoreHorizontal,
   Reply,
   ReplyAll,
   Trash2,
@@ -29,7 +24,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 
-import { EmptyState } from '@/components/empty-state';
 import { MessageCard } from '@/components/mail/message-card';
 import { BulkActionBar, SelectionStackFrame } from '@/components/mail/multi-select-stack';
 
@@ -40,6 +34,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuPortal,
 } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
@@ -55,23 +54,25 @@ import { t, type SupportedLocale } from '@/i18n';
 import { api } from '@/lib/api-client';
 import { confirmMoveToTrash } from '@/lib/confirm-trash';
 import { baseSubject, conversationMembers, groupIntoConversations } from '@/lib/conversation';
-import { messageActionUrl } from '@/lib/conversation-actions';
+import {
+  messageActionUrl,
+  replyFromList,
+  forwardFromList,
+  editDraftFromList,
+} from '@/lib/conversation-actions';
 import { suggestAiSpam } from '@/lib/ai-api';
 import { AiEventDialog } from '@/components/mail/ai-event-dialog';
 import { useAiSettings } from '@/lib/use-ai-settings';
 import { suggestLabel, verdictTone, type SpamSuggestion } from '@/lib/spam-assist';
 import { MARK_READ_OPEN_DWELL_MS } from '@/lib/mark-read-policy';
 import { markMessageReadOnServer } from '@/lib/mark-message-read';
-import { buildForwardDraft, buildReplyDraft, inlineSourcesOf } from '@/lib/compose-draft';
-import { textToHtml } from '@/lib/compose-html';
 import { mapApiMessage, type ApiMessage } from '@/lib/mail-api';
 import { buildAccountMoveFolderEntries, type MoveFolderEntry } from '@/lib/folder-tree';
 import { useMediaQuery } from '@/lib/use-media-query';
-import { cn } from '@/lib/utils';
+import { formatMailDate, cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
 import { useMailStore } from '@/stores/mail';
 import { useUIStore } from '@/stores/ui';
-import type { MailMessage } from '@/types';
 
 const SCROLL_END_THRESHOLD_PX = 32;
 
@@ -83,14 +84,13 @@ function isScrolledToBottom(el: HTMLElement): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= SCROLL_END_THRESHOLD_PX;
 }
 
-export function MailDisplay() {
+export function MailDisplay({ fullWidth = false }: { fullWidth?: boolean }) {
   const locale = useUIStore((s) => s.locale);
   const markReadPolicy = useUIStore((s) => s.markReadPolicy);
   const selectedMessageId = useUIStore((s) => s.selectedMessageId);
   const setSelectedMessage = useUIStore((s) => s.setSelectedMessage);
   const selectedConversationKeys = useUIStore((s) => s.selectedConversationKeys);
   const selectionAnchorKey = useUIStore((s) => s.selectionAnchorKey);
-  const openCompose = useUIStore((s) => s.openCompose);
   const mutedMessageIds = useUIStore((s) => s.mutedMessageIds);
   const toggleMuteMessage = useUIStore((s) => s.toggleMuteMessage);
   const token = useAuthStore((s) => s.token);
@@ -98,7 +98,6 @@ export function MailDisplay() {
   const mail = useMailStore((s) => (selectedMessageId ? s.messages[selectedMessageId] : null));
   const messages = useMailStore((s) => s.messages);
   const folders = useMailStore((s) => s.folders);
-  const accounts = useMailStore((s) => s.accounts);
   const upsertMessage = useMailStore((s) => s.upsertMessage);
   const markMessageRead = useMailStore((s) => s.markMessageRead);
   const toggleStar = useMailStore((s) => s.toggleStar);
@@ -179,6 +178,7 @@ export function MailDisplay() {
     const next = viewConversations[convoPosition.index + delta];
     if (!next) return;
     const target = next.messages.find((m) => !m.isRead) ?? next.latest;
+    if (fullWidth) return setSelectedMessage(target.id);
     useUIStore
       .getState()
       .applyConversationSelection(
@@ -275,38 +275,13 @@ export function MailDisplay() {
     };
   }, [markReadPolicy, mail, tryAutoMarkRead, visibleConversation.length]);
 
-  const replyToMessage = (m: MailMessage, all: boolean) => {
-    openCompose(buildReplyDraft(m, all, accounts));
-  };
-
-  const handleReply = (all = false) => {
-    if (!mail) return;
-    replyToMessage(mail, all);
-  };
-
-  /** Hover-panel reply on a specific card: select it, then compose. */
+  // A collapsed card may have only a snippet. Fetch detail before quoting.
   const handleReplyFor = (id: string, all: boolean) => {
-    const m = useMailStore.getState().messages[id];
-    if (!m) return;
-    setSelectedMessage(id);
-    replyToMessage(m, all);
+    void replyFromList(id, all).then(setActionError);
   };
 
-  const forwardMessage = (m: MailMessage) => {
-    openCompose(buildForwardDraft(m, accounts));
-  };
-
-  const handleForward = () => {
-    if (!mail) return;
-    forwardMessage(mail);
-  };
-
-  /** Hover-panel forward on a specific card: select it, then compose. */
   const handleForwardFor = (id: string) => {
-    const m = useMailStore.getState().messages[id];
-    if (!m) return;
-    setSelectedMessage(id);
-    forwardMessage(m);
+    void forwardFromList(id).then(setActionError);
   };
 
   /** Hover-panel trash on a specific card (selection cleared only if it was selected). */
@@ -359,21 +334,6 @@ export function MailDisplay() {
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleEditDraft = () => {
-    if (!mail) return;
-    openCompose({
-      mode: 'draft',
-      accountId: mail.accountId,
-      to: mail.to.map((a) => a.email).join(', '),
-      cc: (mail.cc ?? []).map((a) => a.email).join(', '),
-      subject: mail.subject ?? '',
-      body: mail.bodyText ?? '',
-      initialHtml: mail.bodyHtml ?? textToHtml(mail.bodyText ?? ''),
-      draftMessageId: mail.id,
-      inlineSources: inlineSourcesOf(mail),
-    });
   };
 
   const handleMoveToFolder = async (folderId: string) => {
@@ -485,10 +445,10 @@ export function MailDisplay() {
 
   const disabled = !mail || busy;
   const toolbarIconClass =
-    'shrink-0 rounded-[7px] text-ter-foreground hover:bg-accent hover:text-foreground disabled:opacity-50';
+    'shrink-0 rounded text-muted-foreground max-lg:size-11 [&_svg]:size-[17px] hover:bg-accent hover:text-foreground disabled:opacity-50';
 
   // No selection: hide the ghost action bar on desktop (mobile keeps Back only).
-  const showToolbar = Boolean(mail) || isMobile;
+  const showToolbar = Boolean(mail) || isMobile || fullWidth;
 
   const wrapContent = (node: ReactNode) =>
     multi && mail ? (
@@ -498,7 +458,7 @@ export function MailDisplay() {
     );
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="@container/reader flex h-full min-h-0 flex-col">
       {multi && mail ? (
         <BulkActionBar
           convos={selectedConvos}
@@ -508,49 +468,63 @@ export function MailDisplay() {
         />
       ) : showToolbar ? (
         <>
-          <div className="flex shrink-0 items-center overflow-x-auto p-2">
-            <div className="flex items-center gap-1.5">
-              {isMobile ? (
+          <div className="flex min-h-14 shrink-0 items-center gap-1 px-1 @min-[400px]/reader:px-3 border-b">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0 @min-[450px]/reader:gap-1.5">
+              {isMobile || fullWidth ? (
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size={fullWidth ? 'sm' : 'icon'}
                   className={toolbarIconClass}
                   onClick={() => setSelectedMessage(null)}
                 >
                   <ChevronLeft className="h-4 w-4" />
-                  <span className="sr-only">{t(locale, 'common.back')}</span>
+                  <span className={fullWidth ? '' : 'sr-only'}>{t(locale, 'common.back')}</span>
                 </Button>
               ) : null}
               {mail && !isMobile && convoPosition.index >= 0 && searchQuery.trim().length < 2 ? (
-                <>
-                  <div className="flex items-center gap-0.5 text-[11px] tabular-nums text-muted-foreground">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={toolbarIconClass}
-                      disabled={convoPosition.index + 1 >= convoPosition.total}
-                      onClick={() => stepConversation(1)}
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                      <span className="sr-only">{t(locale, 'mail.prevConversation')}</span>
-                    </Button>
-                    <span>
-                      {convoPosition.index + 1} / {convoPosition.total}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={toolbarIconClass}
-                      disabled={convoPosition.index <= 0}
-                      onClick={() => stepConversation(-1)}
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                      <span className="sr-only">{t(locale, 'mail.nextConversation')}</span>
-                    </Button>
-                  </div>
-                  <Separator orientation="vertical" className="mx-1 h-6" />
-                </>
+                <div className="flex items-center gap-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className={toolbarIconClass}
+                    disabled={convoPosition.index <= 0}
+                    onClick={() => stepConversation(-1)}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    <span className="sr-only">{t(locale, 'mail.prevConversation')}</span>
+                  </Button>
+                  <span>
+                    {convoPosition.index + 1} / {convoPosition.total}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className={toolbarIconClass}
+                    disabled={convoPosition.index + 1 >= convoPosition.total}
+                    onClick={() => stepConversation(1)}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                    <span className="sr-only">{t(locale, 'mail.nextConversation')}</span>
+                  </Button>
+                </div>
               ) : null}
+              {mail && (
+                <div className="ml-2 hidden items-center gap-0.5 border-l pl-2 @min-[740px]/reader:flex">
+                  <Button variant="ghost" size="sm" onClick={() => handleReplyFor(mail.id, false)}>
+                    <Reply />
+                    {t(locale, 'mail.reply')}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => handleReplyFor(mail.id, true)}>
+                    <ReplyAll />
+                    {t(locale, 'mail.replyAll')}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => handleForwardFor(mail.id)}>
+                    <Forward />
+                    {t(locale, 'mail.forward')}
+                  </Button>
+                </div>
+              )}
+              <div className="flex-1" />
               {mail ? (
                 <>
                   <Tooltip>
@@ -568,78 +542,6 @@ export function MailDisplay() {
                     </TooltipTrigger>
                     <TooltipContent>{t(locale, 'mail.archive')}</TooltipContent>
                   </Tooltip>
-                  {aiSettings?.enabled && aiSettings.features.calendar ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={toolbarIconClass}
-                          disabled={disabled}
-                          title={t(locale, 'aiEvent.open')}
-                          onClick={() => mail && setEventDialogFor(mail.id)}
-                        >
-                          <CalendarPlus className="h-4 w-4" aria-hidden />
-                          <span className="sr-only">{t(locale, 'aiEvent.open')}</span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t(locale, 'aiEvent.open')}</TooltipContent>
-                    </Tooltip>
-                  ) : null}
-                  {aiSettings?.enabled && aiSettings.spamMode === 'suggest' ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={toolbarIconClass}
-                          disabled={disabled || aiBusy}
-                          onClick={() => void handleAiSpamCheck()}
-                        >
-                          {aiBusy ? (
-                            <ThinkingOrb state="solving" size={20} className="h-4 w-4" />
-                          ) : (
-                            <ShieldQuestion className="h-4 w-4" aria-hidden />
-                          )}
-                          <span className="sr-only">{t(locale, 'mail.aiSpamCheck')}</span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t(locale, 'mail.aiSpamCheck')}</TooltipContent>
-                    </Tooltip>
-                  ) : null}
-                  {folders[mail.folderId]?.role === 'spam' ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={toolbarIconClass}
-                          disabled={disabled}
-                          onClick={() => void handleAction('notSpam')}
-                        >
-                          <Inbox className="h-4 w-4" />
-                          <span className="sr-only">{t(locale, 'mail.notSpam')}</span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t(locale, 'mail.notSpam')}</TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={toolbarIconClass}
-                          disabled={disabled}
-                          onClick={() => void handleAction('spam')}
-                        >
-                          <ArchiveX className="h-4 w-4" />
-                          <span className="sr-only">{t(locale, 'mail.moveToJunk')}</span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t(locale, 'mail.moveToJunk')}</TooltipContent>
-                    </Tooltip>
-                  )}
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -683,52 +585,9 @@ export function MailDisplay() {
                                 key={f.id}
                                 type="button"
                                 disabled={busy || f.id === mail?.folderId}
-                                className="flex w-full items-center justify-between gap-2 rounded-sm py-1.5 pr-2 text-sm hover:bg-accent disabled:opacity-40"
+                                className="focus-ring flex w-full items-center justify-between gap-2 rounded-sm py-1.5 pr-2 text-sm hover:bg-accent disabled:opacity-40"
                                 style={{ paddingLeft: `${0.5 + f.depth * 0.75}rem` }}
                                 onClick={() => void handleMoveToFolder(f.id)}
-                              >
-                                <span className="truncate">{folderPickerLabel(f, locale)}</span>
-                                {f.id === mail?.folderId ? (
-                                  <Check className="size-3.5 shrink-0" />
-                                ) : null}
-                              </button>
-                            ))
-                          )}
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-                  </Tooltip>
-                  <Tooltip>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className={toolbarIconClass}
-                            disabled={disabled}
-                          >
-                            <Copy className="h-4 w-4" />
-                            <span className="sr-only">{t(locale, 'mail.copyToFolder')}</span>
-                          </Button>
-                        </TooltipTrigger>
-                      </PopoverTrigger>
-                      <TooltipContent>{t(locale, 'mail.copyToFolder')}</TooltipContent>
-                      <PopoverContent className="w-60 p-1" align="start">
-                        <div className="max-h-72 overflow-y-auto">
-                          {accountFolders.length === 0 ? (
-                            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                              {t(locale, 'mail.noFolders')}
-                            </p>
-                          ) : (
-                            accountFolders.map((f) => (
-                              <button
-                                key={f.id}
-                                type="button"
-                                disabled={busy || f.id === mail?.folderId}
-                                className="flex w-full items-center justify-between gap-2 rounded-sm py-1.5 pr-2 text-sm hover:bg-accent disabled:opacity-40"
-                                style={{ paddingLeft: `${0.5 + f.depth * 0.75}rem` }}
-                                onClick={() => void handleCopyToFolder(f.id)}
                               >
                                 <span className="truncate">{folderPickerLabel(f, locale)}</span>
                                 {f.id === mail?.folderId ? (
@@ -749,7 +608,7 @@ export function MailDisplay() {
                           size="icon"
                           className={toolbarIconClass}
                           disabled={disabled}
-                          onClick={handleEditDraft}
+                          onClick={() => void editDraftFromList(mail.id).then(setActionError)}
                         >
                           <Reply className="h-4 w-4" />
                           <span className="sr-only">{t(locale, 'mail.editDraft')}</span>
@@ -758,7 +617,6 @@ export function MailDisplay() {
                       <TooltipContent>{t(locale, 'mail.editDraft')}</TooltipContent>
                     </Tooltip>
                   ) : null}
-                  <Separator orientation="vertical" className="mx-1 h-6" />
                   <Tooltip>
                     <Popover>
                       <PopoverTrigger asChild>
@@ -774,7 +632,7 @@ export function MailDisplay() {
                           </Button>
                         </TooltipTrigger>
                       </PopoverTrigger>
-                      <PopoverContent className="flex w-[535px] p-0">
+                      <PopoverContent className="flex max-h-[85dvh] w-[min(535px,94vw)] flex-col items-center overflow-auto p-0 sm:flex-row">
                         <div className="flex flex-col gap-2 border-r px-2 py-4">
                           <div className="px-4 text-sm font-medium">
                             {t(locale, 'mail.snoozeUntil')}
@@ -787,7 +645,7 @@ export function MailDisplay() {
                             >
                               {t(locale, 'mail.laterToday')}{' '}
                               <span className="ml-auto text-muted-foreground">
-                                {format(addHours(today, 4), 'h:mm a')}
+                                {formatMailDate(addHours(today, 4), locale, 'time')}
                               </span>
                             </Button>
                             <Button
@@ -797,7 +655,7 @@ export function MailDisplay() {
                             >
                               {t(locale, 'mail.tomorrow')}
                               <span className="ml-auto text-muted-foreground">
-                                {format(addDays(today, 1), 'h:mm a')}
+                                {formatMailDate(addDays(today, 1), locale, 'time')}
                               </span>
                             </Button>
                             <Button
@@ -807,7 +665,7 @@ export function MailDisplay() {
                             >
                               {t(locale, 'mail.thisWeekend')}
                               <span className="ml-auto text-muted-foreground">
-                                {format(nextSaturday(today), 'h:mm a')}
+                                {formatMailDate(nextSaturday(today), locale, 'time')}
                               </span>
                             </Button>
                             <Button
@@ -817,7 +675,7 @@ export function MailDisplay() {
                             >
                               {t(locale, 'mail.nextWeek')}
                               <span className="ml-auto text-muted-foreground">
-                                {format(addDays(today, 7), 'h:mm a')}
+                                {formatMailDate(addDays(today, 7), locale, 'time')}
                               </span>
                             </Button>
                           </div>
@@ -841,99 +699,108 @@ export function MailDisplay() {
               ) : null}
             </div>
             {mail ? (
-              <>
-                <div className="ml-auto flex items-center gap-1.5">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className={toolbarIconClass}
-                        disabled={disabled}
-                        onClick={() => handleReply()}
-                      >
-                        <Reply className="h-4 w-4" />
-                        <span className="sr-only">{t(locale, 'mail.reply')}</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t(locale, 'mail.reply')}</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className={toolbarIconClass}
-                        disabled={disabled}
-                        onClick={() => handleReply(true)}
-                      >
-                        <ReplyAll className="h-4 w-4" />
-                        <span className="sr-only">{t(locale, 'mail.replyAll')}</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t(locale, 'mail.replyAll')}</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className={toolbarIconClass}
-                        disabled={disabled}
-                        onClick={handleForward}
-                      >
-                        <Forward className="h-4 w-4" />
-                        <span className="sr-only">{t(locale, 'mail.forward')}</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t(locale, 'mail.forward')}</TooltipContent>
-                  </Tooltip>
-                </div>
-                <Separator orientation="vertical" className="mx-2 h-6" />
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className={toolbarIconClass}
-                      disabled={disabled}
-                    >
-                      <MoreVertical className="h-4 w-4" />
-                      <span className="sr-only">{t(locale, 'mail.more')}</span>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {!mail.isRead ? (
-                      <DropdownMenuItem onClick={() => void handlePatch({ isRead: true })}>
-                        {t(locale, 'mail.markRead')}
-                      </DropdownMenuItem>
-                    ) : null}
-                    <DropdownMenuItem onClick={() => void handlePatch({ isRead: false })}>
-                      {t(locale, 'mail.markUnread')}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className={toolbarIconClass}
+                    disabled={disabled}
+                  >
+                    {aiBusy ? (
+                      <ThinkingOrb state="solving" size={20} />
+                    ) : (
+                      <MoreHorizontal className="h-4 w-4" />
+                    )}
+                    <span className="sr-only">{t(locale, 'mail.more')}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-[min(13rem,48vw)]">
+                  <DropdownMenuItem onSelect={() => handleReplyFor(mail.id, false)}>
+                    <Reply /> {t(locale, 'mail.reply')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleReplyFor(mail.id, true)}>
+                    <ReplyAll /> {t(locale, 'mail.replyAll')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleForwardFor(mail.id)}>
+                    <Forward /> {t(locale, 'mail.forward')}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      {t(locale, 'mail.copyToFolder')}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuPortal>
+                      <DropdownMenuSubContent className="max-h-72 w-[min(13rem,calc(52vw-2rem))] min-w-0 overflow-y-auto">
+                        {accountFolders.length === 0 ? (
+                          <DropdownMenuItem disabled>
+                            {t(locale, 'mail.noFolders')}
+                          </DropdownMenuItem>
+                        ) : (
+                          accountFolders.map((folder) => (
+                            <DropdownMenuItem
+                              key={folder.id}
+                              style={{ paddingLeft: `${0.5 + folder.depth * 0.75}rem` }}
+                              disabled={busy || folder.id === mail.folderId}
+                              onSelect={() => void handleCopyToFolder(folder.id)}
+                            >
+                              <span className="truncate">{folderPickerLabel(folder, locale)}</span>
+                            </DropdownMenuItem>
+                          ))
+                        )}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuPortal>
+                  </DropdownMenuSub>
+                  {folders[mail.folderId]?.role === 'spam' ? (
+                    <DropdownMenuItem onSelect={() => void handleAction('notSpam')}>
+                      {t(locale, 'mail.notSpam')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => void handlePatch({ isStarred: !mail.isStarred })}
-                    >
-                      {t(locale, 'mail.starThread')}
+                  ) : (
+                    <DropdownMenuItem onSelect={() => void handleAction('spam')}>
+                      {t(locale, 'mail.moveToJunk')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setLabelsOpen(true)}>
-                      {t(locale, 'mail.addLabel')}
+                  )}
+                  {aiSettings?.enabled && aiSettings.features.calendar && (
+                    <DropdownMenuItem onSelect={() => setEventDialogFor(mail.id)}>
+                      {t(locale, 'aiEvent.open')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => {
-                        toggleMuteMessage(mail.id);
-                        if (!mutedMessageIds.includes(mail.id)) {
-                          setSelectedMessage(null);
-                        }
-                      }}
-                    >
-                      {mutedMessageIds.includes(mail.id)
-                        ? t(locale, 'mail.unmuteThread')
-                        : t(locale, 'mail.muteThread')}
+                  )}
+                  {aiSettings?.enabled && aiSettings.spamMode === 'suggest' && (
+                    <DropdownMenuItem disabled={aiBusy} onSelect={() => void handleAiSpamCheck()}>
+                      {t(locale, 'mail.aiSpamCheck')}
                     </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
+                  )}
+                  <DropdownMenuSeparator />
+                  {!mail.isRead ? (
+                    <DropdownMenuItem onClick={() => void handlePatch({ isRead: true })}>
+                      {t(locale, 'mail.markRead')}
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuItem onClick={() => void handlePatch({ isRead: false })}>
+                    {t(locale, 'mail.markUnread')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => void handlePatch({ isStarred: !mail.isStarred })}
+                  >
+                    {mail.isStarred ? t(locale, 'mail.unstar') : t(locale, 'mail.starThread')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLabelsOpen(true)}>
+                    {t(locale, 'mail.addLabel')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      toggleMuteMessage(mail.id);
+                      if (!mutedMessageIds.includes(mail.id)) {
+                        setSelectedMessage(null);
+                      }
+                    }}
+                  >
+                    {mutedMessageIds.includes(mail.id)
+                      ? t(locale, 'mail.unmuteThread')
+                      : t(locale, 'mail.muteThread')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             ) : null}
           </div>
           <Separator />
@@ -967,6 +834,7 @@ export function MailDisplay() {
       ) : null}
       {eventDialogFor ? (
         <AiEventDialog
+          key={eventDialogFor}
           messageId={eventDialogFor}
           locale={locale}
           onClose={() => setEventDialogFor(null)}
@@ -977,26 +845,27 @@ export function MailDisplay() {
           <div className="flex min-h-0 flex-1 flex-col">
             <div
               ref={bodyScrollRef}
-              className="min-h-0 flex-1 overflow-auto bg-secondary/60 [overflow-anchor:auto]"
+              className="min-h-0 flex-1 overflow-auto bg-background [overflow-anchor:auto]"
             >
-              <div className="w-full px-4 py-4">
-                {visibleConversation.length > 1 ? (
-                  <div className="px-1.5 pb-3">
-                    <h2 className="font-display text-lg font-medium">
-                      {baseSubject(mail.subject) || mail.subject}
-                    </h2>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+              <div className="w-full px-5 py-5 @min-[620px]/reader:px-8 @min-[620px]/reader:py-7 @min-[1180px]/reader:max-w-[1180px]">
+                <header className="pb-5">
+                  <h2 className="font-display text-xl font-semibold leading-snug [overflow-wrap:anywhere] @min-[520px]/reader:text-[23px]">
+                    {(visibleConversation.length > 1 && baseSubject(mail.subject)) ||
+                      mail.subject ||
+                      t(locale, 'mail.noSubject')}
+                  </h2>
+                  {visibleConversation.length > 1 && (
+                    <p className="mt-1.5 text-sm text-muted-foreground">
                       {t(locale, 'mail.conversationCount', { count: visibleConversation.length })}
                     </p>
-                  </div>
-                ) : null}
-                <div className="space-y-3">
+                  )}
+                </header>
+                <div className="space-y-4">
                   {visibleConversation.map((member) => (
                     <MessageCard
                       key={member.id}
                       messageId={member.id}
                       expanded={isExpanded(member.id, member.isRead)}
-                      hideSubject={visibleConversation.length > 1}
                       onToggle={() =>
                         setExpandOverrides((prev) => ({
                           ...prev,
@@ -1005,15 +874,47 @@ export function MailDisplay() {
                       }
                       onReply={(all) => handleReplyFor(member.id, all)}
                       onForward={() => handleForwardFor(member.id)}
-                      onTrash={() => void handleTrashFor(member.id)}
+                      onTrash={
+                        visibleConversation.length > 1 || multi
+                          ? () => void handleTrashFor(member.id)
+                          : undefined
+                      }
                     />
                   ))}
                 </div>
+                {!multi && !mail.isDraft && (
+                  <div className="mt-7 flex flex-wrap gap-x-5 border-t pt-2">
+                    <Button
+                      variant="ghost"
+                      className="h-10 rounded-none px-0 text-[13px] text-muted-foreground hover:bg-transparent hover:text-primary has-[>svg]:px-0"
+                      disabled={busy}
+                      onClick={() => handleReplyFor(mail.id, false)}
+                    >
+                      <Reply /> {t(locale, 'mail.reply')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="h-10 rounded-none px-0 text-[13px] text-muted-foreground hover:bg-transparent hover:text-primary has-[>svg]:px-0"
+                      disabled={busy}
+                      onClick={() => handleReplyFor(mail.id, true)}
+                    >
+                      <ReplyAll /> {t(locale, 'mail.replyAll')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="h-10 rounded-none px-0 text-[13px] text-muted-foreground hover:bg-transparent hover:text-primary has-[>svg]:px-0"
+                      disabled={busy}
+                      onClick={() => handleForwardFor(mail.id)}
+                    >
+                      <Forward /> {t(locale, 'mail.forward')}
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
         ) : (
-          <EmptyState title={t(locale, 'mail.selectMessage')} quiet />
+          <ReaderStart />
         ),
       )}
       <Dialog open={labelsOpen && !!mail} onOpenChange={setLabelsOpen}>
@@ -1030,7 +931,7 @@ export function MailDisplay() {
                   key={label}
                   type="button"
                   onClick={() => void removeLabel(label)}
-                  className="rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive"
+                  className="focus-ring rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive"
                   title={t(locale, 'mail.removeLabel')}
                 >
                   {label} ×
@@ -1061,6 +962,43 @@ export function MailDisplay() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function ReaderStart() {
+  const locale = useUIStore((s) => s.locale);
+  const actions = [
+    {
+      label: t(locale, 'shortcuts.compose'),
+      key: 'C',
+      run: () => useUIStore.getState().openCompose(),
+    },
+    {
+      label: t(locale, 'shortcuts.search'),
+      key: '/',
+      run: () => useUIStore.getState().setPaletteOpen(true, ''),
+    },
+    {
+      label: t(locale, 'shortcuts.title'),
+      key: '?',
+      run: () => useUIStore.getState().setShortcutHelpOpen(true),
+    },
+  ];
+  return (
+    <div className="m-auto w-full max-w-[340px] px-7 pb-14">
+      <h2 className="mb-4 font-display text-lg font-semibold">{t(locale, 'mail.selectMessage')}</h2>
+      {actions.map(({ label, key, run }) => (
+        <button
+          key={key}
+          type="button"
+          onClick={run}
+          className="focus-ring flex h-11 w-full items-center justify-between border-t text-[13px] text-muted-foreground hover:text-primary"
+        >
+          {label}
+          <kbd className="font-mono text-xs">{key}</kbd>
+        </button>
+      ))}
     </div>
   );
 }

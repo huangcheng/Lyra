@@ -21,7 +21,7 @@ pub struct Config {
     pub min_password_length: usize,
     /// Max concurrent mailbox syncs (`SYNC_MAX_CONCURRENT`, default 3).
     pub sync_max_concurrent: usize,
-    /// Seconds between active-account poll ticks (`SYNC_POLL_SECS`, default 300).
+    /// Seconds between active-account poll ticks (`SYNC_POLL_SECS`, default 60).
     pub sync_poll_secs: u64,
     /// Per-outgoing-attachment byte cap (`LYRA_MAX_ATTACHMENT_BYTES`, default 25 MiB).
     pub max_attachment_bytes: u64,
@@ -251,7 +251,7 @@ impl Config {
     ///   - `DATABASE_URL` — default `sqlite:./data/lyra.db`
     ///   - `DATA_DIR`    — default `./data`
     ///   - `SYNC_MAX_CONCURRENT` — default `3`
-    ///   - `SYNC_POLL_SECS` — default `300`
+    ///   - `SYNC_POLL_SECS` — default `60`
     ///   - `REDIS_URL` — if set, Redis kv (fail boot on connect error); else memory
     ///   - `LYRA_PUBLIC_URL` — required; public base URL (no trailing slash)
     ///   - `LYRA_VAPID_SUBJECT` — optional; VAPID contact for Web Push
@@ -283,7 +283,7 @@ impl Config {
             .ok()
             .and_then(|v| v.parse().ok())
             .filter(|&n| n > 0)
-            .unwrap_or(300);
+            .unwrap_or(crate::scheduler::BASE_POLL_SECS);
 
         let max_attachment_bytes: u64 = env::var("LYRA_MAX_ATTACHMENT_BYTES")
             .ok()
@@ -407,7 +407,7 @@ mod tests {
         assert_eq!(cfg.data_dir, "./data");
         assert_eq!(cfg.min_password_length, 8);
         assert_eq!(cfg.sync_max_concurrent, 3);
-        assert_eq!(cfg.sync_poll_secs, 300);
+        assert_eq!(cfg.sync_poll_secs, 60);
         assert!(cfg.redis_url.is_none());
         assert_eq!(cfg.master_key, b"test-master-key-with-32-bytes-minimum!!");
         assert_eq!(cfg.vapid_subject, "mailto:admin@localhost:3000");

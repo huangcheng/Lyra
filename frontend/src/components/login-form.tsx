@@ -1,12 +1,9 @@
-/**
- * Login / bootstrap / TOTP — Lyra v2 login card.
- */
-
+import { ArrowRight } from 'lucide-react';
 import type { ComponentProps, FormEvent } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { CaptchaWidget, type CaptchaTokenFetcher } from '@/components/captcha-widget';
-import { StampLogo } from '@/components/stamp-logo';
+import { LyraWordmark } from '@/components/lyra-wordmark';
 import { Button } from '@/components/ui/button';
 import { InlineOrb } from '@/components/ui/orb-state';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -67,12 +64,16 @@ export function LoginForm({
   const needsCaptcha = Boolean(captcha?.provider && captcha.siteKey);
   const invisibleCaptcha = captcha ? isInvisibleCaptchaProvider(captcha.provider) : false;
 
-  useEffect(() => {
-    if (error && needsCaptcha) {
+  // Invalidate the failed challenge before rendering another submit button.
+  const challengeError = needsCaptcha ? error : null;
+  const [lastChallengeError, setLastChallengeError] = useState(challengeError);
+  if (lastChallengeError !== challengeError) {
+    setLastChallengeError(challengeError);
+    if (challengeError) {
       setCaptchaToken(null);
       setCaptchaResetKey((k) => k + 1);
     }
-  }, [error, needsCaptcha]);
+  }
 
   /**
    * Resolve the token to submit with: `undefined` when no captcha is active,
@@ -146,8 +147,8 @@ export function LoginForm({
     onTotpVerify(totpCode);
   };
 
-  let title = t(locale, 'auth.loginTitle');
-  let description = t(locale, 'auth.loginDescription');
+  let title = t(locale, 'auth.login');
+  let description = '';
   if (hasUser === false) {
     title = t(locale, 'auth.bootstrapTitle');
     description = t(locale, 'auth.bootstrapDescription');
@@ -156,7 +157,8 @@ export function LoginForm({
     description = t(locale, 'auth.totpDescription');
   }
 
-  const submitButtonClass = 'h-[42px] w-full rounded-lg font-medium';
+  const submitButtonClass =
+    'mt-2 h-11 w-full justify-between rounded-md border-input bg-background text-primary px-4 text-[14px] font-medium shadow-none hover:border-primary hover:bg-background hover:text-primary dark:bg-background dark:hover:bg-background';
 
   const captchaField =
     needsCaptcha && captcha ? (
@@ -169,7 +171,7 @@ export function LoginForm({
           className="flex justify-center"
           fetchTokenRef={captchaFetchRef}
         />
-        <p className="pt-1 text-[11px] text-muted-foreground">
+        <p className="pt-1 text-xs text-muted-foreground">
           {t(locale, 'auth.captchaHint', { provider: captchaProviderName(captcha.provider) })}
         </p>
       </Field>
@@ -177,14 +179,18 @@ export function LoginForm({
 
   return (
     <div className={cn('flex flex-col', className)} {...props}>
-      <div className="w-full max-w-[380px] animate-in fade-in slide-in-from-bottom-2 zoom-in-[0.98] duration-300 ease-out-quart rounded-xl border border-border bg-card px-9 pb-8 pt-10">
-        <div className="flex items-center justify-center gap-3">
-          <StampLogo size={40} className="rounded-[9px]" />
-          <span className="font-brand text-[28px]">Lyra</span>
+      <div className="w-full [&_input]:h-11 [&_input]:bg-background [&_[data-slot=field-group]]:gap-5 [&_[data-slot=field]]:gap-2 [&_label]:text-[13px]">
+        <div className="mb-7">
+          <LyraWordmark large />
+          {hasUser === false || requiresTotp ? (
+            <>
+              <h1 className="mt-8 font-display text-xl font-medium">{title}</h1>
+              <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+            </>
+          ) : (
+            <h1 className="mt-8 font-display text-xl font-semibold">{title}</h1>
+          )}
         </div>
-        <p className="pb-7 pt-2 text-center text-[13px] text-muted-foreground">
-          {t(locale, 'auth.tagline')}
-        </p>
 
         {hasUser === null ? (
           <FieldGroup>
@@ -212,12 +218,6 @@ export function LoginForm({
           </FieldGroup>
         ) : (
           <>
-            {(hasUser === false || requiresTotp) && (
-              <div className="pb-5 text-center">
-                <p className="font-medium leading-none">{title}</p>
-                <p className="pt-2 text-sm text-muted-foreground">{description}</p>
-              </div>
-            )}
             {requiresTotp ? (
               <form onSubmit={handleTotpSubmit}>
                 <FieldGroup>
@@ -315,7 +315,6 @@ export function LoginForm({
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       autoComplete="username"
-                      placeholder={t(locale, 'auth.username')}
                       autoFocus
                       required
                     />
@@ -328,7 +327,6 @@ export function LoginForm({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       autoComplete="current-password"
-                      placeholder={t(locale, 'auth.password')}
                       required
                     />
                   </Field>
@@ -341,7 +339,7 @@ export function LoginForm({
                       className={submitButtonClass}
                       disabled={captchaVerifying}
                     >
-                      {t(locale, 'auth.login')}
+                      {t(locale, 'auth.login')} <ArrowRight aria-hidden />
                     </Button>
                   </Field>
                 </FieldGroup>
@@ -350,29 +348,31 @@ export function LoginForm({
           </>
         )}
 
-        <div className="flex items-center gap-1.5 pt-5 text-xs">
+        <div className="flex items-center gap-3 pt-7 text-xs">
           <button
             type="button"
             className={cn(
-              'rounded px-1 py-0.5 text-xs hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
+              'min-h-8 text-[12px] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
               locale === 'en' ? 'font-medium text-foreground' : 'text-muted-foreground',
             )}
+            aria-pressed={locale === 'en'}
             onClick={() => setLocale('en')}
           >
-            EN
+            English
           </button>
           <button
             type="button"
             className={cn(
-              'rounded px-1 py-0.5 text-xs hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
+              'min-h-8 text-[12px] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
               locale === 'zh' ? 'font-medium text-foreground' : 'text-muted-foreground',
             )}
+            aria-pressed={locale === 'zh'}
             onClick={() => setLocale('zh')}
           >
             中文
           </button>
           <span className="flex-1" />
-          <span className="text-[11px] text-muted-foreground">{t(locale, 'auth.selfHosted')}</span>
+          <span className="text-xs text-muted-foreground">{t(locale, 'auth.selfHosted')}</span>
         </div>
       </div>
     </div>

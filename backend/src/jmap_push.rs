@@ -19,8 +19,7 @@ use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
 use crate::entities::mail_account;
-use crate::jobs::{JobPayload, enqueue};
-use crate::scheduler::has_pending_or_running_sync;
+use crate::scheduler::enqueue_push_sync;
 use crate::storage::DbPool;
 use crate::sync::jmap_client::{EventSourceOutcome, JmapError, JmapSeam};
 
@@ -197,14 +196,14 @@ async fn run_account_push_loop(db: DbPool, account: PushAccount) {
             }
             Ok(EventSourceOutcome::StateChanged) => {
                 failures = 0;
-                if let Err(error) = enqueue_sync_if_idle(&db, &account).await {
+                if let Err(error) = enqueue_push_sync(&db, &account.id, &account.user_id).await {
                     tracing::warn!(
                         account_id = %account.id,
                         %error,
                         "failed to enqueue sync after JMAP push"
                     );
                 }
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                tokio::time::sleep(Duration::from_millis(400)).await;
             }
             Ok(EventSourceOutcome::StreamEnded) => {
                 tracing::debug!(account_id = %account.id, "JMAP EventSource ended; reconnecting");
@@ -226,19 +225,7 @@ async fn run_account_push_loop(db: DbPool, account: PushAccount) {
 }
 
 async fn watch_once(db: &DbPool, account: &PushAccount) -> Result<EventSourceOutcome, JmapError> {
-    match has_pending_or_running_sync(db, &account.id).await {
-        Ok(true) => {
-            tokio::time::sleep(Duration::from_secs(5)).await;
-            return Ok(EventSourceOutcome::StreamEnded);
-        }
-        Ok(false) => {}
-        Err(e) => {
-            tracing::warn!(account_id = %account.id, error = %e, "JMAP push: job status check failed");
-            tokio::time::sleep(RECONNECT_DELAY).await;
-            return Ok(EventSourceOutcome::StreamEnded);
-        }
-    }
-
+    // A dedicated listener must stay available during long account syncs.
     let dek = crate::auth::AuthState::get_user_dek(db, &account.user_id).await?;
     let secret = crate::sync::jmap_client::decrypt_account_password(&account.credential, &dek)?;
     let seam = match JmapSeam::connect_for_account(
@@ -269,24 +256,6 @@ async fn watch_once(db: &DbPool, account: &PushAccount) -> Result<EventSourceOut
             Err(error)
         }
     }
-}
-
-async fn enqueue_sync_if_idle(db: &DbPool, account: &PushAccount) -> Result<(), sqlx::Error> {
-    if has_pending_or_running_sync(db, &account.id).await? {
-        return Ok(());
-    }
-    let run_at = chrono::Utc::now().to_rfc3339();
-    enqueue(
-        db,
-        &JobPayload::SyncAccount {
-            account_id: account.id.clone(),
-            user_id: account.user_id.clone(),
-        },
-        &run_at,
-    )
-    .await?;
-    tracing::info!(account_id = %account.id, "enqueued sync from JMAP EventSource");
-    Ok(())
 }
 
 #[cfg(test)]

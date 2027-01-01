@@ -37,6 +37,17 @@ describe('mail store message merge', () => {
     expect(msg.bodyText).toBe('full text');
   });
 
+  it('preserves the remote image warning and CID metadata with a cached body', () => {
+    const attachments = [{ id: 'a1', isInline: true, contentId: 'logo' }];
+    useMailStore
+      .getState()
+      .upsertMessage({ ...detailPayload, remoteContentBlocked: true, attachments });
+    useMailStore.getState().upsertMessage({ ...listPayload, remoteContentBlocked: false });
+    const msg = useMailStore.getState().messages.m1;
+    expect(msg.remoteContentBlocked).toBe(true);
+    expect(msg.attachments).toEqual(attachments);
+  });
+
   it('upsertMessage lets a fresh detail payload replace the body', () => {
     useMailStore.getState().upsertMessage(detailPayload);
     useMailStore.getState().upsertMessage(makeMessage({ id: 'm1', bodyText: 'new text' }));

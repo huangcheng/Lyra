@@ -60,7 +60,7 @@ export function AccountSwitcher({ isCollapsed }: { isCollapsed: boolean }) {
       >
         <SelectValue placeholder={t(locale, 'nav.accounts')}>
           {selected?.icon}
-          <span className={cn('ml-2', isCollapsed && 'hidden')}>{selected?.label}</span>
+          <span className={cn('ml-2 truncate', isCollapsed && 'hidden')}>{selected?.label}</span>
         </SelectValue>
       </SelectTrigger>
       <SelectContent>

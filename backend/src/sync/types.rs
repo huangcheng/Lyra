@@ -86,10 +86,10 @@ impl IntoResponse for SyncError {
                 self.to_string(),
                 Some("bad_request"),
             ),
-            // Crypto messages carry deliberate operator guidance, no secrets.
+            // Includes errors from credential storage and decoding.
             SyncError::Crypto(_) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                self.to_string(),
+                "internal error".to_string(),
                 Some("internal_error"),
             ),
             SyncError::Internal(msg) => {

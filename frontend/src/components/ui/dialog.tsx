@@ -3,6 +3,8 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { t } from '@/i18n';
+import { useUIStore } from '@/stores/ui';
 import { cn } from '@/lib/utils';
 
 function Dialog({ ...props }: ComponentProps<typeof DialogPrimitive.Root>) {
@@ -40,6 +42,7 @@ function DialogContent({
   showCloseButton = true,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean }) {
+  const locale = useUIStore((s) => s.locale);
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -58,7 +61,7 @@ function DialogContent({
               variant="ghost"
               size="icon-sm"
               className="absolute top-4 right-4"
-              aria-label="Close"
+              aria-label={t(locale, 'mail.close')}
             >
               <XIcon />
             </Button>

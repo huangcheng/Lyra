@@ -33,7 +33,7 @@ function Bubble({ open, onToggle }: { open: boolean; onToggle: () => void }) {
       aria-expanded={open}
       onClick={onToggle}
       className={cn(
-        'fixed right-5 bottom-5 z-50 flex size-12 items-center justify-center',
+        'focus-ring fixed right-5 bottom-5 z-50 flex size-12 items-center justify-center',
         'rounded-full border border-border bg-primary text-primary-foreground',
         'shadow-lift transition-transform duration-150 ease-out-quart',
         'hover:scale-105 active:scale-95',
@@ -135,7 +135,7 @@ function ChatPanel({ locale, onClose }: { locale: SupportedLocale; onClose: () =
       {openMessage ? (
         <div className="flex shrink-0 items-center gap-2 border-b border-border/60 bg-accent/40 px-3 py-1.5">
           <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
-            {t(locale, 'assistant.context')}: {openMessage.subject || '(no subject)'}
+            {t(locale, 'assistant.context')}: {openMessage.subject || t(locale, 'mail.noSubject')}
           </span>
           <Button
             variant="ghost"

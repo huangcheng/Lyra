@@ -1,14 +1,14 @@
 # Lyra Remote-Image Proxy (Anti-Tracking) — Phase Spec
 
 **Date:** 2026-08-23
-**Status:** Planned (separate track from the [OpenGPG spec](./2026-08-23-lyra-opengpg-spec.md))
+**Status:** Implemented with sandboxed web rendering (separate track from the [OpenGPG spec](./2026-08-23-lyra-opengpg-spec.md))
 **Scope:** Stop email tracking pixels and sender-side fingerprinting by controlling how remote images in HTML mail are loaded.
 
 ---
 
 ## Why
 
-HTML mail routinely embeds 1×1 tracking pixels and remote images. Loading them directly leaks to the sender: that/when the mail was opened, client IP, user agent, screen hints, and re-open timing. Lyra already sanitizes stored HTML (`sanitize.rs`) and has SSRF guards (`netsec.rs`), but remote images currently load straight from the sender's host into the app origin.
+HTML mail routinely embeds 1×1 tracking pixels and remote images. Loading them directly leaks to the sender: that/when the mail was opened, client IP, user agent, screen hints, and re-open timing. Lyra sanitizes stored HTML and applies user privacy settings when serving message detail.
 
 ## Goals
 
@@ -16,18 +16,22 @@ HTML mail routinely embeds 1×1 tracking pixels and remote images. Loading them 
 - Proxy remote images through the backend — **senders see only the Lyra server's IP and a generic server user-agent, never the user's device**.
 - Cache proxied images so re-opening a message never re-contacts the sender.
 - Per-message "load remote content" escape hatch, plus a global mode setting.
-- Serve remote images under `'self'` (proxied) or placeholders so the HTML can
-  render without contacting sender hosts. Privacy is enforced by **server-side
-  rewriting** at message serve time — not by the web reader's iframe CSP
-  (in-page render as of 2026-08-25; see `docs/superpowers/specs/2026-08-25-mail-inpage-render-design.md`).
-- Work for every API client — rewriting happens at serve time in the backend, not web-only.
+- List and search responses include snippets and null body fields. Fetch full
+  HTML via `GET /api/v1/messages/{message_id}`. The backend rewrites image tags
+  and returns the effective `remoteImagePolicy`. A missing policy defaults to
+  `block`. The `remoteContentBlocked` flag reports placeholder replacement only.
+- The sandboxed web reader applies a CSP before sender markup. All modes permit
+  inline styling, data images and blob attachments. Proxy mode permits same-origin
+  images. Only `direct` permits external HTTP(S) images, including CSS backgrounds.
+  A per-view permission stays local to the reader. Other clients must enforce
+  equivalent resource restrictions.
 
 ## Non-goals (this phase)
 
 - No general web proxying — images only (content-type enforced).
 - No link rewriting/unshortening (separate future concern).
-- No CSS `background-image` support (sanitizer already strips `style` attributes; document as intentional).
-- No blocking of non-image remote resources beyond what the sanitizer already removes.
+- No proxy rewriting for CSS backgrounds. External backgrounds stay blocked in proxy mode.
+- External stylesheets and font downloads remain disabled in the web reader.
 
 ## Design
 
@@ -38,7 +42,7 @@ HTML mail routinely embeds 1×1 tracking pixels and remote images. Loading them 
 | `block` | Every remote `http(s)` image src replaced with a neutral placeholder (`<span data-lyra-blocked-img>` with alt text). Banner above the message: **“Remote content was hidden”** with two actions — **“Show remote content”** (this message only, via `?remote_content=allow`) and **“Always show remote content from {sender}”** (adds the sender to the allow-list). |
 | `proxy` | Remote srcs rewritten to `/api/v1/proxy/<original-url>`; first render triggers a backend fetch, cached afterwards. |
 
-Setting stored via the existing kv/settings seam; API: `GET/PATCH /api/v1/settings/privacy` → `{ "remote_images": "block" | "proxy", "remote_content_allowlist": ["sales.cn@jetbrains.com", …] }`.
+Setting stored via the existing kv/settings seam; API: `GET/PATCH /api/v1/settings/privacy` → `{ "remoteImages": "block" | "proxy", "remoteContentAllowlist": ["sender@example.com", …] }`.
 
 ### Per-sender allow-list
 
@@ -73,7 +77,7 @@ Handling:
 2. Compute cache key `sha256(url)`.
 3. Cache hit → stream from `data/media-cache/{aa}/{hash}` with `Cache-Control: private, max-age=31536000, immutable`.
 4. Cache miss → fetch upstream:
-   - Reuse `netsec::filter_public_addrs` (SSRF guard) on every hop incl. redirects (cap redirects at 3).
+   - Use `media::guarded_get` at every hop, including up to three redirects. Filter with `netsec::is_blocked_addr` and pin the remaining addresses on the client. Preserve the original hostname for TLS. Disable system proxy discovery to avoid a second DNS lookup.
    - No cookies, no Referer; fixed generic User-Agent (`Lyra/1.0`); 10 s timeout; 10 MB size cap (streaming abort).
    - Accept only `image/*` responses; sniff bytes as a second check.
 5. Store to cache, then stream to the client.

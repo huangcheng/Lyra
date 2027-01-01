@@ -18,6 +18,19 @@ pub struct ReceiveCaps {
 pub struct SyncCtx {
     pub account_id: String,
     pub user_id: String,
+    pub events: crate::kernel::EventBus,
+}
+
+impl SyncCtx {
+    /// Wake the list only after durable inserts, even if a later folder fails.
+    pub fn mail_committed(&self, folder_id: &str, inserted: usize) {
+        if inserted > 0 {
+            self.events.emit(crate::kernel::AppEvent::MailCommitted {
+                account_id: self.account_id.clone(),
+                folder_id: folder_id.to_owned(),
+            });
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]

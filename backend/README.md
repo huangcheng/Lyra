@@ -37,7 +37,7 @@ All config via environment variables:
 | `DATA_DIR` | `./data` | Directory for message blobs and attachments |
 | `REDIS_URL` | unset (in-memory kv) | Redis for sessions/jobs; omit for process-local memory |
 | `FRONTEND_DIR` | `frontend/dist` | Built SPA; missing dir → API-only |
-| `MIGRATIONS_DIR` | auto | Override path to `migrations/{sqlite,postgres}` |
+| `MIGRATIONS_DIR` | auto | Override path to `migrations/{sqlite,postgres,mysql}` |
 | `RUST_LOG` | `info` | Log level filter (tracing-subscriber) |
 | `LYRA_MS_OAUTH_CLIENT_ID` | unset | Microsoft Entra app client ID (enables Outlook OAuth) |
 | `LYRA_MS_OAUTH_CLIENT_SECRET` | unset | App secret (confidential clients; omit for public+PKCE-only) |
@@ -95,12 +95,19 @@ backend/migrations/
 ├── postgres/
 │   ├── 0001_init.up.sql
 │   └── 0001_init.down.sql
-└── mysql/          ← generated: python scripts/port-mysql-migrations.py
+└── mysql/          ← MySQL migrations
     ├── 0001_init.up.sql
     └── 0001_init.down.sql
 ```
 
 The migration runner automatically selects the correct directory based on `DATABASE_URL`.
+
+From the repository root, run `make migration name=add_example` to create the next
+forward and reverse files for all three engines. After writing the SQLite files,
+`python3 scripts/port-mysql-migrations.py` can fill missing MySQL files and
+untouched stubs. Review generated types, indexes and defaults. Completed files
+are preserved to keep migration checksums stable. Run `make migration-check`
+before testing on each engine.
 
 ### Running migrations
 
@@ -110,7 +117,7 @@ Migrations run automatically when the server starts. To run them manually:
 # SQLite (creates data/lyra.db if it doesn't exist)
 DATABASE_URL=sqlite:./data/lyra.db cargo run
 
-# PostgreSQL (both backends compile by default; DATABASE_URL chooses)
+# PostgreSQL (all three backends compile by default; DATABASE_URL chooses)
 DATABASE_URL=postgres://localhost/lyra cargo run
 ```
 
@@ -140,7 +147,7 @@ docker run -d --name lyra-pg \
   -p 5432:5432 \
   postgres:16-alpine
 
-# Run with PostgreSQL (both backends compile by default)
+# Run with PostgreSQL (all three backends compile by default)
 DATABASE_URL=postgres://lyra:lyra@localhost:5432/lyra cargo run
 
 # Check the database
@@ -169,7 +176,7 @@ src/
 ### Data access layer
 
 Queries go through **SeaORM 2.0** over one runtime-selected pool: `DATABASE_URL`
-picks SQLite or PostgreSQL at deploy time (both drivers compile into the binary).
+picks SQLite, PostgreSQL or MySQL at deploy time. All three drivers compile into the binary.
 Entities in `src/entities/` are the compile-checked schema truth. Dialect-aware
 id binds (TEXT on SQLite, native UUID on PostgreSQL) live in one seam
 (`auth/db.rs::id_bind_value`). Raw `Statement`s remain only where engines
@@ -197,7 +204,7 @@ Or from the repo root: `make backend-fmt` / `make backend-lint`.
 
 - [HTTP API surface](../docs/specs/2026-08-26-lyra-http-api-surface.md) — `/api/v1` boundary, errors, v2 policy
 - [OpenAPI 3.1 contract](../docs/openapi/api-v1.yaml) — route reference for `/api/v1`
-- [Data model (dual-DB)](../docs/specs/2026-08-20-lyra-data-model-spec.md)
+- [Data model](../docs/specs/2026-08-20-lyra-data-model-spec.md)
 - [Sync engine & protocols](../docs/specs/2026-08-20-lyra-sync-and-protocols-spec.md)
 - [Engineering standards](../docs/specs/2026-08-20-lyra-engineering-standards.md)
 

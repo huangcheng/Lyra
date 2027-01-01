@@ -244,21 +244,21 @@ JMAP servers may support `EventSource` push. The JMAP adapter listens for push e
 ### 7.2 Sync flow
 
 1. Connect, authenticate, `LIST` folders.
-2. `SELECT` each folder.
+2. `SELECT` each folder, starting with INBOX.
 3. Compare `UIDVALIDITY` with stored value.
    - If changed: full re-sync of that folder.
-4. `UID SEARCH` for UIDs > last known UID (or `HIGHESTMODSEQ` if supported).
-5. `UID FETCH uidset (UID FLAGS RFC822.SIZE ENVELOPE)` for new UIDs. The
+4. Use one complete `UID SEARCH ALL` result to reconcile additions and removals. Compare UIDs within the same folder and UIDVALIDITY epoch. Include gaps below the saved high-water mark, skip locally deleted copies and fetch recent arrivals first. A failed search must never cause deletions. A bare numeric range in `UID SEARCH` matches sequence numbers ([RFC 3501 §6.4.8](https://www.rfc-editor.org/rfc/rfc3501#section-6.4.8)).
+5. Fetch flags, size and selected headers with `BODY.PEEK[HEADER.FIELDS ...]` for new UIDs. Use CONDSTORE for flag changes when supported. The
    fetch-att list **must** be parenthesized (`async-imap` sends the query as-is;
    a bare `UID FLAGS ENVELOPE` is parsed as fetch-att `UID` only).
 6. `UID FETCH uidset (UID FLAGS RFC822.SIZE ENVELOPE BODY.PEEK[])` on demand
    (lazy body download). Opening a message also backfills subject/from when
    those columns were empty from an earlier broken FETCH.
-7. Store updated cursor: `(uidvalidity, highest_uid_or_modseq)`.
+7. Store the UIDVALIDITY, highest UID and mod-sequence with the corresponding batch.
 
 ### 7.3 IDLE
 
-When IDLE is supported, the IMAP adapter enters IDLE mode after completing sync. On `EXISTS` notification, it exits IDLE and runs an incremental sync.
+The dedicated INBOX watcher can listen while a sync is running. An IMAP IDLE or JMAP EventSource notification queues a follow-up sync if none is pending. Workers serialize sync jobs per account. Polling covers reconnect gaps and mail delivered outside INBOX.
 
 ---
 
@@ -306,6 +306,7 @@ The backend emits `SyncEvent` via Server-Sent Events (SSE) at `/api/v1/sync/even
 type SyncEvent =
   | { type: 'sync_started'; accountId: string }
   | { type: 'folder_progress'; accountId: string; folderId: string; fetched: number; total: number }
+  | { type: 'mail_committed'; accountId: string; folderId: string }
   | { type: 'folder_complete'; accountId: string; folderId: string }
   | { type: 'incremental_complete'; accountId: string; folderId: string; changes: number }
   | { type: 'sync_error'; accountId: string; error: string }
@@ -314,9 +315,9 @@ type SyncEvent =
 
 **RxJS** subscribes to the SSE stream and:
 
-1. Retries on connection drop (exponential backoff).
-2. Buffers rapid events (backpressure).
-3. Pushes normalised data into **Zustand** store slices on `sync_complete` / `sync_error` (folder + account refresh).
+1. Reconnects after disconnects or 45 seconds without bytes. Keepalive comments reset the timer.
+2. Coalesces refreshes for `mail_committed` after durable inserts, `sync_complete` and `sync_error`. A committed batch can be read before other folders, attachments and spam processing finish.
+3. Refreshes the active folder and sidebar from the local API after stream recovery, connectivity changes and tab resume. Visible tabs also check for missed updates during quiet periods. This never starts a provider sync.
 
 ### 9.3 XState machines (v1)
 
@@ -356,8 +357,8 @@ Every failure mode produces a typed error at the module boundary. No `catch` blo
 
 ## 11. Background sync scheduling
 
-- **Polling interval:** Configurable per account, default 5 minutes.
-- **IDLE / push:** When the protocol supports it (IMAP IDLE, JMAP EventSource), sync is triggered by server push rather than polling.
+- **Polling interval:** Set `SYNC_POLL_SECS` globally, default 60 seconds. Each account has its own cooldown. Use scheduled ticks for deadlines so database latency cannot skip a poll. Calendar subscription refresh runs separately.
+- **IDLE / push:** When the protocol supports it (IMAP IDLE, JMAP EventSource), push can trigger sync between polls.
 - **Backoff:** On repeated failures, the poll interval doubles up to a cap (1 hour). On success, it resets to the configured default.
 - **Startup:** All active accounts sync immediately on backend start.
 - **Shutdown:** In-progress syncs are given a grace period (10s) to commit current state before forced exit.

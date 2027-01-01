@@ -9,7 +9,7 @@ use super::store::{
 };
 use super::types::{SyncError, SyncResponse, error_chain};
 use crate::imap::{ImapClient, ImapConfig, ImapError, ImapSecurity};
-use crate::protocol::SyncOutcome;
+use crate::protocol::{SyncCtx, SyncOutcome};
 use crate::storage::DbPool;
 
 /// Errors that leave the IMAP byte stream in an unknown state (timeout
@@ -24,12 +24,12 @@ fn session_may_be_poisoned(err: &ImapError) -> bool {
 }
 
 /// Load an IMAP account and run the existing IMAP fetch loop.
-#[tracing::instrument(name = "lyra.sync.imap", skip_all, fields(account_id = account_id))]
+#[tracing::instrument(name = "lyra.sync.imap", skip_all, fields(account_id = %ctx.account_id))]
 pub(crate) async fn imap_sync_account(
     db: &DbPool,
-    user_id: &str,
-    account_id: &str,
+    ctx: &SyncCtx,
 ) -> Result<SyncOutcome, SyncError> {
+    let (user_id, account_id) = (ctx.user_id.as_str(), ctx.account_id.as_str());
     let Ok(dek) = crate::auth::AuthState::get_user_dek(db, user_id).await else {
         return Err(super::recovery::fail_credential_decrypt(db, account_id).await);
     };
@@ -57,7 +57,7 @@ pub(crate) async fn imap_sync_account(
             return Err(SyncError::Protocol(e.to_string()));
         }
     };
-    let result = run_imap_sync(db, account_id, &row, secret.as_str(), secret.is_xoauth2()).await?;
+    let result = run_imap_sync(db, ctx, &row, secret.as_str(), secret.is_xoauth2()).await?;
     Ok(outcome_from_response(&result))
 }
 
@@ -68,11 +68,12 @@ pub(crate) async fn imap_sync_account(
 #[allow(clippy::too_many_lines)]
 pub(crate) async fn run_imap_sync(
     db: &DbPool,
-    account_id: &str,
+    ctx: &SyncCtx,
     row: &AccountSyncRow,
     password: &str,
     xoauth2: bool,
 ) -> Result<SyncResponse, SyncError> {
+    let account_id = ctx.account_id.as_str();
     let imap_host = row.imap_host.clone();
     let imap_port = row.imap_port;
     let imap_security = row.imap_security.clone();
@@ -128,6 +129,8 @@ pub(crate) async fn run_imap_sync(
     // error log gets scrubbed detail instead of a silent "completed".
     let mut session_poison: Option<ImapError> = None;
 
+    // Preserve hierarchy creation order above, then prioritize delivery.
+    folders.sort_by_key(|f| !f.name.eq_ignore_ascii_case("INBOX"));
     'folder: for folder in &folders {
         // Hierarchy placeholders (`Archive/` with \Noselect) cannot be SELECTed;
         // one failure here would abort the whole account's sync.
@@ -180,30 +183,6 @@ pub(crate) async fn run_imap_sync(
             }
         }
 
-        // Reconcile moves/deletions: soft-delete local rows whose UID vanished
-        // server-side. Without this, messages moved between folders while the
-        // client was offline linger as ghost rows that show an empty body
-        // forever. A failed listing skips the reconcile — never delete on
-        // incomplete data.
-        match client.search_uids(None).await {
-            Ok(server_uids) => {
-                let server_uids: HashSet<u32> = server_uids.into_iter().collect();
-                match reconcile_folder_deletions(db, account_id, &folder_id, &server_uids).await {
-                    Ok(n) if n > 0 => {
-                        total_deleted += n;
-                        tracing::info!(account_id, folder = %folder.name, deleted = n, "reconciled vanished messages");
-                    }
-                    Ok(_) => {}
-                    Err(err) => {
-                        tracing::warn!(account_id, folder = %folder.name, error = %err, "deletion reconcile failed");
-                    }
-                }
-            }
-            Err(err) => {
-                tracing::warn!(account_id, folder = %folder.name, error = %err, "UID listing failed; skipping deletion reconcile");
-            }
-        }
-
         // Load existing cursor
         let cursor = load_cursor(db, account_id, &folder_id).await?;
         let uidvalidity_changed = cursor
@@ -220,25 +199,18 @@ pub(crate) async fn run_imap_sync(
             cursor.as_ref().map_or(0, |c| c.last_modseq)
         };
 
-        let new_uids = match client.search_uids(after_uid).await {
-            Ok(uids) => uids,
-            Err(err) => {
-                tracing::warn!(
-                    account_id,
-                    folder = %folder.name,
-                    error = %error_chain(&err),
-                    "UID search failed"
-                );
-                if session_may_be_poisoned(&err) {
-                    tracing::warn!(
-                        account_id,
-                        "IMAP session state uncertain; ending account pass"
-                    );
-                    session_poison = Some(err);
-                    break 'folder;
-                }
-                continue;
-            }
+        // One authoritative snapshot for both additions and removals.
+        // Never reconcile a failed listing or compare across UIDVALIDITY epochs.
+        let server_uids = client.mailbox_uids().await?;
+        let new_uids = if uidvalidity_changed {
+            let mut all: Vec<_> = server_uids.into_iter().collect();
+            all.sort_unstable();
+            all
+        } else {
+            let (deleted, missing) =
+                reconcile_folder_deletions(db, account_id, &folder_id, &server_uids).await?;
+            total_deleted += deleted;
+            missing
         };
         let messages = if client.supports_condstore() && stored_modseq > 0 {
             match client.fetch_changed_since(stored_modseq).await {
@@ -265,8 +237,11 @@ pub(crate) async fn run_imap_sync(
             Vec::new()
         };
         let changed_uids: HashSet<u32> = messages.iter().map(|m| m.uid).collect();
+        // Show recent arrivals before historical backfill. Every pass
+        // checks the full UID set, so interrupted older chunks remain due.
         let fetch_uids: Vec<u32> = new_uids
             .into_iter()
+            .rev()
             .filter(|uid| !changed_uids.contains(uid))
             .collect();
         let new_modseq = if client.supports_condstore() && highest_modseq > 0 {
@@ -280,7 +255,7 @@ pub(crate) async fn run_imap_sync(
         // every few dozen envelopes) would otherwise lose the whole
         // folder's progress — the cursor only advanced on full-folder
         // success, so a 500-message folder retried from zero forever.
-        let mut chunk_cursor = cursor.as_ref().map_or(0, |c| c.last_uid);
+        let mut chunk_cursor = after_uid.unwrap_or(0);
         let mut uidvalidity_cleared = false;
         'chunks: for chunk in fetch_uids.chunks(crate::imap::METADATA_CHUNK) {
             match client.fetch_metadata(chunk).await {
@@ -299,6 +274,7 @@ pub(crate) async fn run_imap_sync(
                         uidvalidity_changed && !uidvalidity_cleared,
                     )
                     .await?;
+                    ctx.mail_committed(&folder_id, n);
                     uidvalidity_cleared = true;
                     total_new += n;
                     total_updated += u;
@@ -365,6 +341,7 @@ pub(crate) async fn run_imap_sync(
             uidvalidity_changed,
         )
         .await?;
+        ctx.mail_committed(&folder_id, n);
         total_new += n;
         total_updated += u;
     }

@@ -6,9 +6,20 @@ use tokio::sync::broadcast;
 
 #[derive(Debug, Clone)]
 pub enum AppEvent {
-    SyncStarted { account_id: String },
-    SyncComplete { account_id: String },
-    SyncError { account_id: String, error: String },
+    SyncStarted {
+        account_id: String,
+    },
+    MailCommitted {
+        account_id: String,
+        folder_id: String,
+    },
+    SyncComplete {
+        account_id: String,
+    },
+    SyncError {
+        account_id: String,
+        error: String,
+    },
 }
 
 #[derive(Clone)]
