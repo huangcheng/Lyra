@@ -369,7 +369,7 @@ mod tests {
             IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)),
             IpAddr::V6(Ipv6Addr::LOCALHOST),
         ];
-        assert!(filter_public_addrs(addrs).is_empty());
+        assert_eq!(filter_public_addrs(addrs).len(), 0);
     }
 
     #[test]

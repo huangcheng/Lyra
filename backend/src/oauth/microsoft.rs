@@ -305,8 +305,8 @@ mod tests {
     #[test]
     fn pkce_verifier_is_url_safe() {
         let p = generate_pkce();
-        assert!(!p.verifier.is_empty());
-        assert!(!p.challenge.is_empty());
+        assert_ne!(p.verifier, "");
+        assert_ne!(p.challenge, "");
         assert_ne!(p.verifier, p.challenge);
     }
 

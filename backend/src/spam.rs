@@ -608,7 +608,7 @@ mod store_tests {
         );
         assert!(remove_sender(&db, "u1", "a@example.com").await.unwrap());
         assert!(!remove_sender(&db, "u1", "a@example.com").await.unwrap());
-        assert!(list_senders(&db, "u1").await.unwrap().is_empty());
+        assert_eq!(list_senders(&db, "u1").await.unwrap().len(), 0);
     }
 }
 

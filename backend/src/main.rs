@@ -786,7 +786,7 @@ mod tests {
             request_json(app, Method::GET, "/api/v1/opengpg/keys", None, Some(&token)).await;
         assert_eq!(status, StatusCode::OK);
         let keys = json.as_array().expect("key array");
-        assert!(keys.is_empty());
+        assert_eq!(keys.len(), 0);
     }
 
     /// A second folder on a *different* account, for cross-account rejection.
@@ -916,7 +916,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         let items = json["items"].as_array().expect("items array");
-        assert!(items.is_empty());
+        assert_eq!(items.len(), 0);
     }
 
     #[tokio::test]

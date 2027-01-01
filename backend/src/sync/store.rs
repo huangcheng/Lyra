@@ -2371,7 +2371,7 @@ mod postgres_live {
                 reconcile_folder_deletions(&db, &account_id, &folder_id, &server_uids)
                     .await
                     .unwrap();
-            assert!(missing.is_empty());
+            assert_eq!(missing.len(), 0);
             assert_eq!(deleted, 1);
 
             let DbPool::Postgres(pool) = &db else {

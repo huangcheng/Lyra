@@ -73,7 +73,7 @@ mod tests {
         assert_eq!(subs[1].endpoint, "https://push.example/a");
 
         // Users are isolated.
-        assert!(load_subscriptions(&kv, "u2").await.unwrap().is_empty());
+        assert_eq!(load_subscriptions(&kv, "u2").await.unwrap().len(), 0);
 
         // Cap at 10, dropping the oldest.
         for i in 0..12 {
@@ -101,7 +101,7 @@ mod tests {
     #[tokio::test]
     async fn baseline_roundtrips_and_caps_at_15() {
         let kv: Arc<dyn KvStore> = Arc::new(MemoryKv::new());
-        assert!(load_baseline(&kv, "acc").await.unwrap().is_empty());
+        assert_eq!(load_baseline(&kv, "acc").await.unwrap().len(), 0);
 
         let ids: Vec<String> = (0..20).map(|i| format!("<{i}@example.com>")).collect();
         save_baseline(&kv, "acc", &ids).await.unwrap();
@@ -664,11 +664,12 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(
+        assert_eq!(
             super::store::load_subscriptions(&kv, "alice")
                 .await
                 .unwrap()
-                .is_empty()
+                .len(),
+            0
         );
     }
 

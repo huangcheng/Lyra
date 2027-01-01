@@ -63,7 +63,7 @@ mod mysql_live {
     fn migrations_apply_and_user_seeds() {
         support::rt().block_on(async {
             let (db, user_id) = support::setup().await;
-            assert!(!user_id.is_empty());
+            assert_ne!(user_id, "");
             assert_eq!(db.engine_name(), "mysql");
         });
     }
@@ -220,7 +220,7 @@ mod mysql_live {
                 "MySQL Cal",
             )
             .await;
-            assert!(!cal_id.is_empty());
+            assert_ne!(cal_id, "");
 
             let vcard = crate::pim_write::build_vcard(
                 "mysql-1",

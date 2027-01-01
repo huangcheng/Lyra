@@ -2644,7 +2644,7 @@ mod tests {
         for m in &messages {
             let rel = m.4.as_deref().expect("raw_blob_path set");
             let raw = crate::blobs::read(b.data_dir.path(), rel).await.unwrap();
-            assert!(!raw.is_empty());
+            assert_ne!(raw.len(), 0);
             let sha = crate::blobs::sha256_hex(&raw);
             let ext: String =
                 sqlx::query_scalar("SELECT external_id FROM message WHERE raw_blob_path = ?")
@@ -2863,7 +2863,7 @@ mod tests {
 
     #[test]
     fn mbox_split_empty_is_no_messages() {
-        assert!(split_mbox(b"").is_empty());
+        assert_eq!(split_mbox(b"").len(), 0);
     }
 
     /// Two mbox messages but one sidecar line: min length processed, the

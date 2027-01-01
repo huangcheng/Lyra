@@ -316,7 +316,7 @@ mod store_tests {
         );
         assert_eq!(history[0].content, "find my invoice");
         assert_eq!(history[2].content, "thanks");
-        assert!(!history[0].created_at.is_empty());
+        assert_ne!(history[0].created_at, "");
 
         clear(&db, "u1").await.unwrap();
         assert!(load_history(&db, "u1").await.unwrap().is_empty());

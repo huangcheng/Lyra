@@ -250,8 +250,8 @@ async fn bootstrap_creates_and_persists_encrypted_dek() {
 
     // At rest it is a wrapped-key blob (JSON ciphertext + nonce), not raw key material.
     let blob: crypto::EncryptedCredential = serde_json::from_str(&stored).unwrap();
-    assert!(!blob.ciphertext.is_empty());
-    assert!(!blob.nonce.is_empty());
+    assert_ne!(blob.ciphertext, "");
+    assert_ne!(blob.nonce, "");
 
     // Unwrap round-trip via the public lookup matches a manual unwrap.
     let dek = AuthState::get_user_dek(&db, &user_id).await.unwrap();
@@ -398,7 +398,7 @@ async fn legacy_user_without_dek_rotates_padded_master_key_credentials() {
             .fetch_one(sqlite_pool(&db))
             .await
             .unwrap();
-    assert!(!stored.is_empty());
+    assert_ne!(stored, "");
 
     let blob: crypto::EncryptedCredential = serde_json::from_str(&reloaded).unwrap();
     assert_eq!(crypto::decrypt(&dek, &blob).unwrap(), b"imap-secret-pass");

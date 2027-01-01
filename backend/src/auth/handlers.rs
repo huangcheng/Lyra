@@ -44,13 +44,10 @@ use crate::config::CaptchaConfig;
 
 pub(super) async fn auth_status(State(state): State<AuthState>) -> Json<AuthStatus> {
     let has_user = has_any_user(&state.db).await.is_ok_and(|v| v);
-    let totp_enabled = if has_user {
-        find_first_user_totp_enabled(&state.db)
+    let totp_enabled = has_user
+        && find_first_user_totp_enabled(&state.db)
             .await
-            .is_ok_and(|v| v)
-    } else {
-        false
-    };
+            .is_ok_and(|v| v);
     let captcha = super::captcha::load_effective(state.kv(), &state.captcha)
         .await
         .0;

@@ -845,7 +845,7 @@ mod postgres_live {
                 "Personal",
             )
             .await;
-            assert!(!id.is_empty());
+            assert_ne!(id, "");
 
             let mut q = Sq::select();
             q.column(crate::entities::calendar::Column::Id)

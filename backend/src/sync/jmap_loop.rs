@@ -626,6 +626,6 @@ mod tests {
     #[test]
     fn plan_deletions_empty_when_all_refetched() {
         let refetched: HashSet<String> = ["a".to_owned()].into_iter().collect();
-        assert!(plan_deletions(vec!["a".to_owned()], &refetched).is_empty());
+        assert_eq!(plan_deletions(vec!["a".to_owned()], &refetched).len(), 0);
     }
 }

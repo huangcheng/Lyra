@@ -1055,7 +1055,7 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(deleted, 0);
-        assert!(missing.is_empty());
+        assert_eq!(missing.len(), 0);
     }
 
     #[test]

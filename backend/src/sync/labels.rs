@@ -167,17 +167,17 @@ mod tests {
         assert_eq!(labels_from_flags_json(imap), vec!["work", "travel"]);
         let jmap = r#"{"$seen":true,"label-work":true,"$flagged":true}"#;
         assert_eq!(labels_from_flags_json(jmap), vec!["work"]);
-        assert!(labels_from_flags_json(r#"["\Seen","$Label1"]"#).is_empty());
-        assert!(labels_from_flags_json("not json").is_empty());
+        assert_eq!(labels_from_flags_json(r#"["\Seen","$Label1"]"#).len(), 0);
+        assert_eq!(labels_from_flags_json("not json").len(), 0);
     }
 
     #[test]
     fn label_diff_adds_and_removes() {
         let (add, remove) = label_diff(&["work".into()], &["travel".into(), "work".into()]);
         assert_eq!(add, vec!["label-travel"]);
-        assert!(remove.is_empty());
+        assert_eq!(remove.len(), 0);
         let (add, remove) = label_diff(&["work".into(), "old".into()], &[]);
-        assert!(add.is_empty());
+        assert_eq!(add.len(), 0);
         assert_eq!(remove, vec!["label-work", "label-old"]);
     }
 

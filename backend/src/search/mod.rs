@@ -878,11 +878,12 @@ mod tests {
         assert_eq!(ids.len(), 1, "multi-token CJK query must match");
 
         for term in ["发%票", "发_票", "发票 不存在"] {
-            assert!(
+            assert_eq!(
                 search_message_ids(&db, &user_id, term, None, None, 10)
                     .await
                     .unwrap()
-                    .is_empty()
+                    .len(),
+                0
             );
         }
 
@@ -939,11 +940,12 @@ mod postgres_live {
             .unwrap();
             assert_eq!(cjk.as_slice(), expected.as_slice());
             for term in ["发%票", "发_票", "发票 missing"] {
-                assert!(
+                assert_eq!(
                     super::search_message_ids(&db, &user_id, term, Some(&account_id), None, 10)
                         .await
                         .unwrap()
-                        .is_empty()
+                        .len(),
+                    0
                 );
             }
             assert!(

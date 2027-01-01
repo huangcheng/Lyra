@@ -487,7 +487,7 @@ mod tests {
 
         // Nothing was marked received.
         let map = load(&kv, "u1").await.unwrap();
-        assert!(map[&upload_id].chunk_sizes.is_empty());
+        assert_eq!(map[&upload_id].chunk_sizes.len(), 0);
     }
 
     #[tokio::test]
