@@ -5,9 +5,8 @@
 #[cfg(test)]
 mod tests {
     use std::io::Write;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::{Command, Output, Stdio};
-    use std::sync::atomic::{AtomicU64, Ordering};
 
     use pgp::composed::{
         ArmorOptions, Deserializable, DetachedSignature, MessageBuilder, SignedSecretKey,
@@ -23,8 +22,6 @@ mod tests {
     use crate::opengpg::read::process_message_bodies;
     use crate::opengpg::store::StoredKey;
 
-    static GPG_HOME_COUNTER: AtomicU64 = AtomicU64::new(0);
-
     const PASSPHRASE: &str = "interop-pass";
     const PLAINTEXT: &str = "Lyra ↔ GnuPG interop hello";
 
@@ -37,11 +34,17 @@ mod tests {
             .is_ok_and(|s| s.success())
     }
 
-    fn fresh_gpg_home() -> PathBuf {
-        let n = GPG_HOME_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("lyra-opengpg-interop-{n}"));
-        std::fs::create_dir_all(&dir).expect("gpg temp home");
-        dir
+    fn fresh_gpg_home() -> tempfile::TempDir {
+        let mut builder = tempfile::Builder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            builder.permissions(std::fs::Permissions::from_mode(0o700));
+        }
+        builder
+            .prefix("lyra-gpg-")
+            .tempdir()
+            .expect("gpg temp home")
     }
 
     fn run_gpg(home: &Path, args: &[&str]) -> Output {
@@ -110,7 +113,7 @@ mod tests {
     }
 
     struct Fixture {
-        home: PathBuf,
+        home: tempfile::TempDir,
         secret_armor: String,
         email: String,
         secret_stored: StoredKey,
@@ -124,7 +127,7 @@ mod tests {
         }
         let home = fresh_gpg_home();
         let secret_armor = gen_test_secret_armor(Some(PASSPHRASE));
-        import_armored_key(&home, &secret_armor);
+        import_armored_key(home.path(), &secret_armor);
         let parsed = parse_armored_key(&secret_armor).expect("parse secret");
         let pub_armor = public_armored_from_stored(&secret_armor).expect("public half");
         let secret_stored = stored_from_armor(&secret_armor, "sec");
@@ -144,11 +147,11 @@ mod tests {
             return;
         };
         let ciphertext = lyra_encrypt_armored(&fix.secret_armor, PLAINTEXT);
-        let cipher_path = fix.home.join("lyra.asc");
+        let cipher_path = fix.home.path().join("lyra.asc");
         std::fs::write(&cipher_path, &ciphertext).expect("write ciphertext");
 
         let out = run_gpg(
-            &fix.home,
+            fix.home.path(),
             &[
                 "--batch",
                 "--yes",
@@ -178,7 +181,7 @@ mod tests {
             return;
         };
         let mut child = Command::new("gpg")
-            .env("GNUPGHOME", &fix.home)
+            .env("GNUPGHOME", fix.home.path())
             .args([
                 "--batch",
                 "--yes",
@@ -238,13 +241,13 @@ mod tests {
         let sig_armor = sig
             .to_armored_string(ArmorOptions::default())
             .expect("armor sig");
-        let sig_path = fix.home.join("lyra.sig.asc");
-        let data_path = fix.home.join("lyra.txt");
+        let sig_path = fix.home.path().join("lyra.sig.asc");
+        let data_path = fix.home.path().join("lyra.txt");
         std::fs::write(&sig_path, sig_armor).expect("write sig");
         std::fs::write(&data_path, PLAINTEXT).expect("write data");
 
         let out = run_gpg(
-            &fix.home,
+            fix.home.path(),
             &[
                 "--batch",
                 "--verify",

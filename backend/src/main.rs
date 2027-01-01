@@ -227,17 +227,7 @@ async fn main() -> anyhow::Result<()> {
 
     let frontend_dir = std::env::var("FRONTEND_DIR").unwrap_or_else(|_| "frontend/dist".into());
     let app = if PathBuf::from(&frontend_dir).is_dir() {
-        let index = PathBuf::from(&frontend_dir).join("index.html");
-        // SPA shell goes through a handler (not ServeFile) so the CSP meta
-        // tag can gain the Sentry ingest origin when enabled — the header
-        // alone is not enough: browsers intersect meta + header CSPs.
-        let index_path = std::sync::Arc::new(index);
-        let spa = axum::routing::any(move || {
-            let path = std::sync::Arc::clone(&index_path);
-            async move { serve_spa_index(path).await }
-        });
-        api.merge(pwa_routes(&frontend_dir))
-            .fallback_service(ServeDir::new(&frontend_dir).not_found_service(spa))
+        api.merge(frontend_routes(&frontend_dir))
     } else {
         tracing::warn!("FRONTEND_DIR {frontend_dir} missing; API-only mode");
         api
@@ -251,9 +241,28 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn frontend_routes(frontend_dir: &str) -> Router {
+    let index = std::sync::Arc::new(PathBuf::from(frontend_dir).join("index.html"));
+    let spa = axum::routing::get(move || serve_spa_index(index.clone()));
+    // Mirror frontend/src/router.tsx. Serve direct navigations through the CSP
+    // handler and leave unknown API paths and missing assets as real 404s.
+    let mut routes = pwa_routes(frontend_dir).route("/index.html", spa.clone());
+    for path in [
+        "/",
+        "/login",
+        "/settings",
+        "/contacts",
+        "/calendar",
+        "/dashboard",
+    ] {
+        routes = routes.route(path, spa.clone());
+    }
+    routes.fallback_service(ServeDir::new(frontend_dir))
+}
+
 /// Serve the SPA shell, patching the CSP meta tag's `connect-src` with the
 /// Sentry ingest origin when configured (see `spa_csp_header`).
-async fn serve_spa_index(path: std::sync::Arc<PathBuf>) -> impl IntoResponse {
+async fn serve_spa_index(path: std::sync::Arc<PathBuf>) -> Result<impl IntoResponse, StatusCode> {
     match tokio::fs::read(path.as_path()).await {
         Ok(bytes) => {
             let body = match SENTRY_FRONTEND_DSN.get().and_then(|d| sentry_origin(d)) {
@@ -267,12 +276,9 @@ async fn serve_spa_index(path: std::sync::Arc<PathBuf>) -> impl IntoResponse {
                 }
                 None => bytes,
             };
-            ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], body)
+            Ok(([(header::CONTENT_TYPE, "text/html; charset=utf-8")], body))
         }
-        Err(_) => (
-            [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-            "index.html missing".to_string().into_bytes(),
-        ),
+        Err(_) => Err(StatusCode::NOT_FOUND),
     }
 }
 
@@ -371,6 +377,40 @@ mod tests {
     use storage::DbPool;
     use tower::ServiceExt as _;
     use uuid::Uuid;
+
+    #[tokio::test]
+    async fn direct_spa_navigation_succeeds_and_missing_resources_stay_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("index.html"), b"shell").unwrap();
+        let app = Router::new()
+            .route("/health", axum::routing::get(health))
+            .merge(frontend_routes(dir.path().to_str().unwrap()));
+        for path in [
+            "/",
+            "/index.html",
+            "/login?next=/",
+            "/settings",
+            "/contacts",
+            "/calendar",
+            "/dashboard",
+        ] {
+            let res = app
+                .clone()
+                .oneshot(Request::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK, "{path}");
+            assert_eq!(to_bytes(res.into_body(), 64).await.unwrap(), "shell");
+        }
+        for path in ["/api/v1/unknown", "/assets/missing.js"] {
+            let res = app
+                .clone()
+                .oneshot(Request::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::NOT_FOUND, "{path}");
+        }
+    }
 
     #[tokio::test]
     async fn pwa_assets_serve_explicit_content_type_and_no_cache() {

@@ -185,6 +185,7 @@ Full rules: `docs/specs/2026-08-20-lyra-engineering-standards.md`.
 - Keep sync idempotent and resumable. Compare IMAP UIDs within their UIDVALIDITY epoch. Emit `mail_committed` after inserts commit. Push can queue a follow-up during sync. Fallback polls use `SYNC_POLL_SECS` (default 60). Use typed errors and never log secrets.
 - Handlers thin; schema parity across SQLite, PostgreSQL and MySQL; single-user now, multi-user-ready data shape.
 - **HTTP API is the UI surface** (`/api/v1`); web is a peer client — no web-only backend shortcuts.
+- Keep browser paths in `frontend/src/router.tsx` and `backend/src/main.rs` (`frontend_routes`) in sync. Test direct navigation against the production router.
 - Use `media::guarded_get` for untrusted public media and calendar feeds. A caught worker panic fails the job without automatically replaying a send.
 - Mail lists and search return snippets. Fetch detail by ID for processed bodies and honor `remoteImagePolicy` in renderers, including CSS resources.
 - Tests at module seams; format/lint before done (`make fmt` / `make lint` / `make check`).

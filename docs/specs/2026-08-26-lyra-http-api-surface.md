@@ -27,6 +27,8 @@ The React app talks to the backend **only** through `/api/v1`, via the typed cli
 
 Non-browser clients should use the same `/api/v1` contract and bearer sessions — no web-only shortcuts on the server.
 
+When serving the production bundle, Axum returns the SPA shell with HTTP 200 for direct visits to each browser route in `frontend/src/router.tsx`. Missing assets and unknown API paths return HTTP 404. Register new browser paths in `frontend_routes` and cover them in the direct navigation test.
+
 ---
 
 ## Authentication
