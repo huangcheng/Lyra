@@ -13,7 +13,9 @@ concurrency:
 jobs:
   check:
     name: make check
-    runs-on: ubuntu-latest
+    # Ubuntu 26.04's libgcrypt 1.12.0 can reject valid imported cv25519
+    # subkeys (GnuPG T8094). Revisit when runners include the 1.12.1 fix.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,7 +41,9 @@ jobs:
         run: npm ci
 
       - name: make check
-        run: make check
+        run: |
+          gpg --version
+          make check
 
       - name: Production frontend build
         working-directory: frontend

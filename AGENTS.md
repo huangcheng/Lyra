@@ -186,6 +186,7 @@ Full rules: `docs/specs/2026-08-20-lyra-engineering-standards.md`.
 - Handlers thin; schema parity across SQLite, PostgreSQL and MySQL; single-user now, multi-user-ready data shape.
 - **HTTP API is the UI surface** (`/api/v1`); web is a peer client — no web-only backend shortcuts.
 - Keep browser paths in `frontend/src/router.tsx` and `backend/src/main.rs` (`frontend_routes`) in sync. Test direct navigation against the production router.
+- CI runs `make check` on Ubuntu 24.04 for GnuPG interoperability until the newer runner includes the libgcrypt fix for GnuPG T8094. Keep the imported-key decryption test enabled.
 - Use `media::guarded_get` for untrusted public media and calendar feeds. A caught worker panic fails the job without automatically replaying a send.
 - Mail lists and search return snippets. Fetch detail by ID for processed bodies and honor `remoteImagePolicy` in renderers, including CSS resources.
 - Tests at module seams; format/lint before done (`make fmt` / `make lint` / `make check`).
